@@ -1,0 +1,102 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.db.base import Base
+from app.db.database import engine, SessionLocal
+from app.routers import patients, appointments
+from app.routers import settings
+from app.routers import visits
+from app.routers import prescriptions
+from app.routers import lab_orders
+from app.routers import billings
+from app.routers import auth
+from app.core.seed import seed_initial_data
+from app.models import (
+    Patient,
+    Appointment,
+    Visit,
+    Prescription,
+    LabOrder,
+    Billing,
+    Setting,
+    Role,
+    Permission,
+    User,
+    UserPermissionOverride,
+    role_permissions,
+    SystemMetadata,
+)
+
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+load_dotenv(BASE_DIR / ".env")
+
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+if not CORS_ORIGINS:
+    raise RuntimeError("CORS_ORIGINS is not configured")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    # Create database tables
+    Base.metadata.create_all(bind=engine)
+
+    # Seed initial roles and permissions
+    db = SessionLocal()
+    try:
+        seed_initial_data(db)
+    finally:
+        db.close()
+
+    yield
+
+
+app = FastAPI(
+    title="Clinic API",
+    description="API for Clinic Management System",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+    max_age=600,
+)
+
+app.include_router(patients.router)
+app.include_router(appointments.router)
+app.include_router(settings.router)
+app.include_router(visits.router)
+app.include_router(prescriptions.router)
+app.include_router(lab_orders.router)
+app.include_router(billings.router)
+app.include_router(auth.router)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "Welcome to Clinic API"
+    }
+
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy"
+    }

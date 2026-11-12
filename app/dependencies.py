@@ -1,0 +1,330 @@
+from typing import Annotated
+
+from fastapi import Depends, Query, HTTPException, status
+from sqlalchemy.orm import Session
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from app.core.security import decode_access_token
+from app.models.user import User
+from app.db.database import get_db
+from app.repositories.patient_repository import PatientRepository
+from app.services.patient_service import PatientService
+from app.repositories.appointment_repository import AppointmentRepository
+from app.services.appointment_service import AppointmentService
+from app.repositories.setting_repository import SettingRepository
+from app.services.setting_service import SettingService
+from app.repositories.visit_repository import VisitRepository
+from app.services.visit_service import VisitService
+from app.repositories.prescription_repository import PrescriptionRepository
+from app.services.prescription_service import PrescriptionService
+from app.repositories.lab_order_repository import LabOrderRepository
+from app.services.lab_order_service import LabOrderService
+from app.repositories.billing_repository import BillingRepository
+from app.services.billing_service import BillingService
+from app.services.appointment_completion_service import AppointmentCompletionService
+from app.repositories.user_repository import UserRepository
+from app.services.auth_service import AuthService
+from app.repositories.role_repository import RoleRepository
+from app.services.setup_service import SetupService
+from app.services.permission_service import PermissionService
+
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+
+
+def get_patient_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> PatientRepository:
+
+    return PatientRepository(db)
+
+
+def get_patient_service(
+    repository: Annotated[
+        PatientRepository,
+        Depends(get_patient_repository)
+    ]
+) -> PatientService:
+
+    return PatientService(repository)
+
+
+def get_appointment_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> AppointmentRepository:
+
+    return AppointmentRepository(db)
+
+
+def get_appointment_service(
+    appointment_repository: Annotated[
+        AppointmentRepository,
+        Depends(get_appointment_repository)
+    ],
+    patient_repository: Annotated[
+        PatientRepository,
+        Depends(get_patient_repository)
+    ]
+) -> AppointmentService:
+
+    return AppointmentService(
+        appointment_repository,
+        patient_repository
+    )
+
+def get_pagination(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100)
+) -> dict:
+
+    return {
+        "page": page,
+        "limit": limit
+    }
+
+def get_setting_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> SettingRepository:
+
+    return SettingRepository(db)
+
+
+def get_setting_service(
+    repository: Annotated[
+        SettingRepository,
+        Depends(get_setting_repository)
+    ]
+) -> SettingService:
+
+    return SettingService(repository)
+
+
+def get_visit_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> VisitRepository:
+
+    return VisitRepository(db)
+
+
+def get_visit_service(
+    repository: Annotated[
+        VisitRepository,
+        Depends(get_visit_repository)
+    ]
+) -> VisitService:
+
+    return VisitService(repository)
+
+
+def get_prescription_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> PrescriptionRepository:
+
+    return PrescriptionRepository(db)
+
+
+def get_prescription_service(
+    repository: Annotated[
+        PrescriptionRepository,
+        Depends(get_prescription_repository)
+    ]
+) -> PrescriptionService:
+
+    return PrescriptionService(repository)
+
+
+def get_lab_order_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> LabOrderRepository:
+
+    return LabOrderRepository(db)
+
+
+def get_lab_order_service(
+    repository: Annotated[
+        LabOrderRepository,
+        Depends(get_lab_order_repository)
+    ]
+) -> LabOrderService:
+
+    return LabOrderService(repository)
+
+def get_billing_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> BillingRepository:
+
+    return BillingRepository(db)
+
+
+def get_billing_service(
+    repository: Annotated[
+        BillingRepository,
+        Depends(get_billing_repository)
+    ]
+) -> BillingService:
+
+    return BillingService(repository)
+
+
+def get_appointment_completion_service(
+    db: Annotated[Session, Depends(get_db)],
+
+    appointment_repository: Annotated[
+        AppointmentRepository,
+        Depends(get_appointment_repository)
+    ],
+
+    visit_repository: Annotated[
+        VisitRepository,
+        Depends(get_visit_repository)
+    ],
+
+    prescription_repository: Annotated[
+        PrescriptionRepository,
+        Depends(get_prescription_repository)
+    ],
+
+    lab_order_repository: Annotated[
+        LabOrderRepository,
+        Depends(get_lab_order_repository)
+    ],
+
+    billing_repository: Annotated[
+        BillingRepository,
+        Depends(get_billing_repository)
+    ]
+
+) -> AppointmentCompletionService:
+
+    return AppointmentCompletionService(
+        db=db,
+        appointment_repository=appointment_repository,
+        visit_repository=visit_repository,
+        prescription_repository=prescription_repository,
+        lab_order_repository=lab_order_repository,
+        billing_repository=billing_repository
+    )
+
+
+def get_user_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> UserRepository:
+
+    return UserRepository(db)
+
+
+def get_auth_service(
+    repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ]
+) -> AuthService:
+
+    return AuthService(repository)
+
+def get_setup_service(
+    db: Annotated[Session, Depends(get_db)]
+) -> SetupService:
+    user_repository = UserRepository(db)
+    role_repository = RoleRepository(db)
+
+    return SetupService(
+        db=db,
+        user_repository=user_repository,
+        role_repository=role_repository,
+    )
+
+
+    
+def get_current_user(
+    credentials: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(bearer_scheme)
+    ],
+    repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+) -> User:
+
+    # Ensure token exists
+    if credentials is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not authenticated",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Decode and validate JWT
+    payload = decode_access_token(credentials.credentials)
+
+    if payload is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Extract user ID from token
+    try:
+        user_id = int(payload.get("sub"))
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid token subject",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # Retrieve user from database
+    user = repository.get_by_id(user_id)
+
+    if user is None or not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not found or inactive",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return user
+
+
+def require_permission(permission_key: str):
+
+    def permission_checker(
+        current_user: Annotated[
+            User,
+            Depends(get_current_user)
+        ],
+        service: Annotated[
+            PermissionService,
+            Depends(get_permission_service)
+        ],
+    ) -> User:
+
+        allowed = service.has_permission(
+            user_id=current_user.id,
+            role_id=current_user.role_id,
+            permission_key=permission_key,
+        )
+
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Permission required: {permission_key}",
+            )
+
+        return current_user
+
+    return permission_checker
+
+
+def get_permission_service(
+    repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+) -> PermissionService:
+
+    return PermissionService(repository)

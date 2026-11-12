@@ -1,0 +1,42 @@
+from app.repositories.billing_repository import BillingRepository
+from app.schemas.billing import BillingUpdate
+
+from app.enums import BillingStatus
+
+class BillingService:
+
+    def __init__(self, repository: BillingRepository):
+        self.repository = repository
+
+    def get_billing(self, billing_id: int):
+        return self.repository.get_by_id(billing_id)
+
+    def get_visit_billing(self, visit_id: int):
+        return self.repository.get_by_visit(visit_id)
+
+    def get_billings(self, skip: int = 0, limit: int = 10):
+        return self.repository.get_all(skip, limit)
+
+    def update_billing(
+        self,
+        billing_id: int,
+        billing_data: BillingUpdate
+    ):
+        return self.repository.update(billing_id, billing_data)
+
+    def pay_billing(self, billing_id: int):
+
+        billing = self.repository.get_by_id(billing_id)
+
+        if billing is None:
+            return None
+
+        if billing.status != BillingStatus.UNPAID:
+            return False
+
+        updated = self.repository.mark_as_paid(billing_id)
+
+        if not updated:
+            return False
+
+        return self.repository.get_by_id(billing_id)
