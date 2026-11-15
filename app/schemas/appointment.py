@@ -23,9 +23,8 @@ class AppointmentCreate(BaseModel):
 class AppointmentUpdate(BaseModel):
 
     appointment_date: date | None = None
-    appointment_time: time | None = None
 
-    status: AppointmentStatus | None = None
+    appointment_time: time | None = None
 
     reason: str | None = Field(
         default=None,
@@ -38,12 +37,13 @@ class AppointmentUpdate(BaseModel):
     def validate_update(self):
 
         if not self.model_fields_set:
-            raise ValueError("At least one field must be provided")
+            raise ValueError(
+                "At least one field must be provided"
+            )
 
         required_fields = {
             "appointment_date",
             "appointment_time",
-            "status"
         }
 
         for field in required_fields:
@@ -51,7 +51,9 @@ class AppointmentUpdate(BaseModel):
                 field in self.model_fields_set
                 and getattr(self, field) is None
             ):
-                raise ValueError(f"{field} cannot be null")
+                raise ValueError(
+                    f"{field} cannot be null"
+                )
 
         return self
 
@@ -74,3 +76,21 @@ class AppointmentResponse(BaseModel):
     created_at: datetime
     completed_at: datetime | None
     updated_at: datetime
+
+class AppointmentPatientInfo(BaseModel):
+
+    first_name: str
+    last_name: str
+
+
+class AppointmentListItem(AppointmentResponse):
+
+    patient: AppointmentPatientInfo
+
+
+class AppointmentListResponse(BaseModel):
+
+    items: list[AppointmentListItem]
+    total_count: int
+    page: int
+    limit: int

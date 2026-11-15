@@ -39,18 +39,18 @@ class AppointmentCompletionService:
         appointment_id: int,
         data: AppointmentCompletionRequest
     ):
-
-        with self.db.begin():
-
+        try:
             # 1. Lock appointment
             appointment = self.appointment_repository.get_by_id_for_update(
                 appointment_id
             )
 
             if appointment is None:
+                self.db.rollback()
                 return None
 
             if appointment.status != AppointmentStatus.SCHEDULED:
+                self.db.rollback()
                 return False
 
             # 2. Create Visit
@@ -66,7 +66,6 @@ class AppointmentCompletionService:
             prescriptions = []
 
             for item in data.prescriptions:
-
                 prescription = self.prescription_repository.create(
                     PrescriptionCreate(
                         visit_id=visit.id,
@@ -80,7 +79,6 @@ class AppointmentCompletionService:
             lab_orders = []
 
             for item in data.lab_orders:
-
                 lab_order = self.lab_order_repository.create(
                     LabOrderCreate(
                         visit_id=visit.id,
@@ -102,9 +100,14 @@ class AppointmentCompletionService:
             appointment.status = AppointmentStatus.COMPLETED
             appointment.completed_at = func.now()
 
+            # Persist all changes in the current transaction
             self.db.flush()
+            self.db.commit()
 
-        # Transaction committed successfully
+        except Exception:
+            self.db.rollback()
+            raise
+
         self.db.refresh(appointment)
 
         return {

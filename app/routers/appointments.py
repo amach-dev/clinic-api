@@ -1,14 +1,25 @@
 from typing import Annotated
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date
+from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
 
 from app.schemas.appointment import (
     AppointmentCreate,
-    AppointmentResponse
+    AppointmentResponse,
+    AppointmentUpdate,
+    AppointmentListResponse
 )
 
+from app.services.appointment_service import (
+    AppointmentService,
+    AppointmentRuleError,
+    AppointmentInPastError,
+    OutsideWorkingHoursError,
+    AppointmentConflictError,
+    AppointmentNotScheduledError,
+    WorkingHoursConfigurationError,
+    AppointmentDeletionConflictError,
+)
 from app.enums import AppointmentStatus
-from app.services.appointment_service import AppointmentService
 
 from app.dependencies import (
     get_appointment_service,
@@ -21,6 +32,7 @@ from app.schemas.appointment_completion import (
     AppointmentCompletionRequest,
     AppointmentCompletionResponse
 )
+from app.schemas.appointment_details import AppointmentDetailsResponse
 
 from app.services.appointment_completion_service import (
     AppointmentCompletionService
@@ -32,6 +44,42 @@ router = APIRouter(
     tags=["Appointments"]
 )
 
+def handle_appointment_error(error: AppointmentRuleError):
+
+    if isinstance(error, AppointmentInPastError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        )
+
+    if isinstance(error, OutsideWorkingHoursError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        )
+
+    if isinstance(error, AppointmentConflictError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if isinstance(error, AppointmentNotScheduledError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if isinstance(error, WorkingHoursConfigurationError):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Clinic working hours are not configured correctly",
+        )
+
+    raise HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="An unexpected appointment error occurred",
+    )
 
 @router.post(
     "/",
@@ -49,7 +97,13 @@ def create_appointment(
     ]
 ):
 
-    appointment = service.create_appointment(appointment_data)
+    try:
+        appointment = service.create_appointment(
+            appointment_data
+        )
+
+    except AppointmentRuleError as error:
+        handle_appointment_error(error)
 
     if appointment is None:
         raise HTTPException(
@@ -62,7 +116,7 @@ def create_appointment(
 
 @router.get(
     "/",
-    response_model=list[AppointmentResponse],
+    response_model=AppointmentListResponse,
     dependencies=[
         Depends(require_permission("appointments.view"))
     ]
@@ -72,14 +126,48 @@ def get_appointments(
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
+    ],
+    appointment_date: date | None = Query(default=None),
+):
+    return service.get_appointments(
+        page=pagination["page"],
+        limit=pagination["limit"],
+        appointment_date=appointment_date,
+    )
+
+
+@router.patch(
+    "/{appointment_id}",
+    response_model=AppointmentResponse,
+    dependencies=[
+        Depends(require_permission("appointments.edit"))
+    ]
+)
+def update_appointment(
+    appointment_id: int,
+    appointment_data: AppointmentUpdate,
+    service: Annotated[
+        AppointmentService,
+        Depends(get_appointment_service)
     ]
 ):
 
-    return service.get_appointments(
-        pagination["skip"],
-        pagination["limit"]
-    )
+    try:
+        appointment = service.update_appointment(
+            appointment_id,
+            appointment_data
+        )
 
+    except AppointmentRuleError as error:
+        handle_appointment_error(error)
+
+    if appointment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    return appointment
 
 @router.get(
     "/patient/{patient_id}",
@@ -99,7 +187,7 @@ def get_patient_appointments(
 
     appointments = service.get_patient_appointments(
         patient_id,
-        pagination["skip"],
+        (pagination["page"] - 1) * pagination["limit"],
         pagination["limit"]
     )
 
@@ -110,6 +198,32 @@ def get_patient_appointments(
         )
 
     return appointments
+
+
+@router.get(
+    "/{appointment_id}/details",
+    response_model=AppointmentDetailsResponse,
+    dependencies=[
+        Depends(require_permission("appointments.view"))
+    ]
+)
+def get_appointment_details(
+    appointment_id: int,
+    service: Annotated[
+        AppointmentService,
+        Depends(get_appointment_service)
+    ]
+):
+
+    details = service.get_appointment_details(appointment_id)
+
+    if details is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    return details
 
 
 @router.get(
@@ -136,6 +250,38 @@ def get_appointment(
         )
 
     return appointment
+
+
+@router.delete(
+    "/{appointment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[
+        Depends(require_permission("appointments.delete"))
+    ]
+)
+def delete_appointment(
+    appointment_id: int,
+    service: Annotated[
+        AppointmentService,
+        Depends(get_appointment_service)
+    ]
+):
+
+    try:
+        deleted = service.delete_appointment(appointment_id)
+    except AppointmentDeletionConflictError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Appointment not found"
+        )
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

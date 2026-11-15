@@ -45,3 +45,24 @@ class SettingRepository:
             raise
 
         return setting
+    
+    def get_working_hours_for_update(self) -> dict[str, str]:
+
+        statement = (
+            select(Setting)
+            .where(
+                Setting.key.in_([
+                    "working_start",
+                    "working_end",
+                ])
+            )
+            .order_by(Setting.key)
+            .with_for_update()
+        )
+
+        settings = self.db.scalars(statement).all()
+
+        return {
+            setting.key: setting.value
+            for setting in settings
+        }

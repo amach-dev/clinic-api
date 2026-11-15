@@ -51,39 +51,6 @@ def get_patient_service(
     return PatientService(repository)
 
 
-def get_appointment_repository(
-    db: Annotated[Session, Depends(get_db)]
-) -> AppointmentRepository:
-
-    return AppointmentRepository(db)
-
-
-def get_appointment_service(
-    appointment_repository: Annotated[
-        AppointmentRepository,
-        Depends(get_appointment_repository)
-    ],
-    patient_repository: Annotated[
-        PatientRepository,
-        Depends(get_patient_repository)
-    ]
-) -> AppointmentService:
-
-    return AppointmentService(
-        appointment_repository,
-        patient_repository
-    )
-
-def get_pagination(
-    page: int = Query(default=1, ge=1),
-    limit: int = Query(default=20, ge=1, le=100)
-) -> dict:
-
-    return {
-        "page": page,
-        "limit": limit
-    }
-
 def get_setting_repository(
     db: Annotated[Session, Depends(get_db)]
 ) -> SettingRepository:
@@ -99,6 +66,45 @@ def get_setting_service(
 ) -> SettingService:
 
     return SettingService(repository)
+
+
+def get_appointment_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> AppointmentRepository:
+
+    return AppointmentRepository(db)
+
+
+def get_appointment_service(
+    appointment_repository: Annotated[
+        AppointmentRepository,
+        Depends(get_appointment_repository)
+    ],
+    patient_repository: Annotated[
+        PatientRepository,
+        Depends(get_patient_repository)
+    ],
+    setting_repository: Annotated[
+        SettingRepository,
+        Depends(get_setting_repository)
+    ],
+) -> AppointmentService:
+
+    return AppointmentService(
+        appointment_repository,
+        patient_repository,
+        setting_repository,
+    )
+
+def get_pagination(
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=20, ge=1, le=100)
+) -> dict:
+
+    return {
+        "page": page,
+        "limit": limit
+    }
 
 
 def get_visit_repository(
