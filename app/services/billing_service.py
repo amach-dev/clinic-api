@@ -1,3 +1,6 @@
+from datetime import date
+from decimal import Decimal
+
 from app.repositories.billing_repository import BillingRepository
 from app.schemas.billing import BillingUpdate
 
@@ -14,8 +17,33 @@ class BillingService:
     def get_visit_billing(self, visit_id: int):
         return self.repository.get_by_visit(visit_id)
 
-    def get_billings(self, skip: int = 0, limit: int = 10):
-        return self.repository.get_all(skip, limit)
+    def get_billings(
+        self,
+        search: str | None,
+        status: str,
+        date_from: date | None,
+        date_to: date | None,
+        page: int,
+        limit: int
+    ) -> tuple[list[dict[str, object]], int, int]:
+        return self.repository.get_all(
+            search,
+            status,
+            date_from,
+            date_to,
+            page,
+            limit
+        )
+
+    def get_summary(
+        self,
+        date_from: date | None,
+        date_to: date | None
+    ) -> dict[str, int | Decimal]:
+        return self.repository.get_summary(date_from, date_to)
+
+    def get_unpaid_count(self) -> int:
+        return self.repository.get_unpaid_count()
 
     def update_billing(
         self,

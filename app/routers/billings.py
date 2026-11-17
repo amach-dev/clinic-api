@@ -1,10 +1,13 @@
-from typing import Annotated
+from datetime import date
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.schemas.billing import (
     BillingResponse,
-    BillingUpdate
+    BillingUpdate,
+    BillingListResponse,
+    BillingSummaryResponse,
 )
 
 from app.services.billing_service import BillingService
@@ -23,22 +26,76 @@ router = APIRouter(
 
 @router.get(
     "/",
-    response_model=list[BillingResponse],
+    response_model=BillingListResponse,
     dependencies=[
         Depends(require_permission("billing.view"))
     ]
 )
 def get_billings(
     pagination: Annotated[dict, Depends(get_pagination)],
-    service: Annotated[
-        BillingService,
-        Depends(get_billing_service)
-    ]
+    service: Annotated[BillingService, Depends(get_billing_service)],
+    search: str | None = None,
+    status_filter: Literal["all", "paid", "unpaid"] = Query(
+        default="all",
+        alias="status"
+    ),
+    date_from: date | None = None,
+    date_to: date | None = None,
 ):
-    return service.get_billings(
-        pagination["skip"],
-        pagination["limit"]
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="date_from must be on or before date_to"
+        )
+
+    items, total_count, total_unpaid = service.get_billings(
+        search=search,
+        status=status_filter,
+        date_from=date_from,
+        date_to=date_to,
+        page=pagination["page"],
+        limit=pagination["limit"]
     )
+    return {
+        "items": items,
+        "total_count": total_count,
+        "page": pagination["page"],
+        "limit": pagination["limit"],
+        "total_unpaid": total_unpaid,
+    }
+
+
+@router.get(
+    "/summary",
+    response_model=BillingSummaryResponse,
+    dependencies=[
+        Depends(require_permission("billing.view"))
+    ]
+)
+def get_billing_summary(
+    service: Annotated[BillingService, Depends(get_billing_service)],
+    date_from: date | None = None,
+    date_to: date | None = None,
+):
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="date_from must be on or before date_to"
+        )
+
+    return service.get_summary(date_from, date_to)
+
+
+@router.get(
+    "/unpaid/count",
+    dependencies=[
+        Depends(require_permission("billing.view"))
+    ]
+)
+def get_unpaid_billing_count(
+    service: Annotated[BillingService, Depends(get_billing_service)]
+):
+    return {"count": service.get_unpaid_count()}
 
 
 @router.get(
