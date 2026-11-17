@@ -62,10 +62,11 @@ def get_setting_service(
     repository: Annotated[
         SettingRepository,
         Depends(get_setting_repository)
-    ]
+    ],
+    db: Annotated[Session, Depends(get_db)]
 ) -> SettingService:
 
-    return SettingService(repository)
+    return SettingService(repository, db)
 
 
 def get_appointment_repository(

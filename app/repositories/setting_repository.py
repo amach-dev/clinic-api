@@ -29,22 +29,47 @@ class SettingRepository:
         value: str
     ) -> Setting | None:
 
-        setting = self.get_by_key(key)
+        settings, missing_keys = self.update_many({key: value})
 
-        if setting is None:
+        if missing_keys:
             return None
 
-        try:
-            setting.value = value
+        return settings[0]
 
-            self.db.commit()
-            self.db.refresh(setting)
+    def update_many(
+        self,
+        values: dict[str, str]
+    ) -> tuple[list[Setting], list[str]]:
 
-        except Exception:
-            self.db.rollback()
-            raise
+        if not values:
+            return [], []
 
-        return setting
+        statement = (
+            select(Setting)
+            .where(Setting.key.in_(values))
+            .order_by(Setting.id)
+        )
+        existing_settings = list(self.db.scalars(statement).all())
+        settings_by_key = {
+            setting.key: setting
+            for setting in existing_settings
+        }
+        missing_keys = [
+            key
+            for key in values
+            if key not in settings_by_key
+        ]
+
+        if missing_keys:
+            return [], missing_keys
+
+        for key, value in values.items():
+            settings_by_key[key].value = value
+
+        return [
+            settings_by_key[key]
+            for key in values
+        ], []
     
     def get_working_hours_for_update(self) -> dict[str, str]:
 

@@ -13,3 +13,14 @@ class SettingResponse(BaseModel):
 class SettingUpdate(BaseModel):
 
     value: str
+
+
+class SettingUpdateItem(BaseModel):
+
+    key: str
+    value: str
+
+
+class SettingUpdateMany(BaseModel):
+
+    settings: list[SettingUpdateItem]
