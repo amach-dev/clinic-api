@@ -17,6 +17,7 @@ from app.routers import lab_orders
 from app.routers import billings
 from app.routers import auth
 from app.routers import dashboard
+from app.routers import reports
 from app.core.seed import seed_initial_data
 from app.models import (
     Patient,
@@ -88,6 +89,7 @@ app.include_router(lab_orders.router)
 app.include_router(billings.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
+app.include_router(reports.router)
 
 
 @app.get("/")

@@ -29,6 +29,8 @@ from app.services.setup_service import SetupService
 from app.services.permission_service import PermissionService
 from app.repositories.dashboard_repository import DashboardRepository
 from app.services.dashboard_service import DashboardService
+from app.repositories.report_repository import ReportRepository
+from app.services.report_service import ReportService
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -47,6 +49,21 @@ def get_dashboard_service(
     ]
 ) -> DashboardService:
     return DashboardService(repository)
+
+
+def get_report_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> ReportRepository:
+    return ReportRepository(db)
+
+
+def get_report_service(
+    repository: Annotated[
+        ReportRepository,
+        Depends(get_report_repository)
+    ]
+) -> ReportService:
+    return ReportService(repository)
 
 
 
