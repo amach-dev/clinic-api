@@ -27,9 +27,26 @@ from app.services.auth_service import AuthService
 from app.repositories.role_repository import RoleRepository
 from app.services.setup_service import SetupService
 from app.services.permission_service import PermissionService
+from app.repositories.dashboard_repository import DashboardRepository
+from app.services.dashboard_service import DashboardService
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_dashboard_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> DashboardRepository:
+    return DashboardRepository(db)
+
+
+def get_dashboard_service(
+    repository: Annotated[
+        DashboardRepository,
+        Depends(get_dashboard_repository)
+    ]
+) -> DashboardService:
+    return DashboardService(repository)
 
 
 
