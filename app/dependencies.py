@@ -31,6 +31,9 @@ from app.repositories.dashboard_repository import DashboardRepository
 from app.services.dashboard_service import DashboardService
 from app.repositories.report_repository import ReportRepository
 from app.services.report_service import ReportService
+from app.repositories.permission_repository import PermissionRepository
+from app.services.user_service import UserService
+from app.services.role_service import RoleService
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -64,6 +67,76 @@ def get_report_service(
     ]
 ) -> ReportService:
     return ReportService(repository)
+
+
+def get_permission_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> PermissionRepository:
+    return PermissionRepository(db)
+
+
+def get_user_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> UserRepository:
+    return UserRepository(db)
+
+
+def get_role_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> RoleRepository:
+    return RoleRepository(db)
+
+
+def get_permission_service(
+    repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+    permission_repository: Annotated[
+        PermissionRepository,
+        Depends(get_permission_repository)
+    ],
+) -> PermissionService:
+    return PermissionService(repository, permission_repository)
+
+
+def get_user_service(
+    db: Annotated[Session, Depends(get_db)],
+    user_repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+    role_repository: Annotated[
+        RoleRepository,
+        Depends(get_role_repository)
+    ],
+    permission_repository: Annotated[
+        PermissionRepository,
+        Depends(get_permission_repository)
+    ],
+    permission_service: Annotated[
+        PermissionService,
+        Depends(get_permission_service)
+    ],
+) -> UserService:
+    return UserService(
+        db=db,
+        user_repository=user_repository,
+        role_repository=role_repository,
+        permission_repository=permission_repository,
+        permission_service=permission_service,
+    )
+
+
+def get_role_service(
+    role_repository: Annotated[
+        RoleRepository,
+        Depends(get_role_repository)
+    ],
+) -> RoleService:
+    return RoleService(
+        role_repository=role_repository,
+    )
 
 
 
@@ -249,13 +322,6 @@ def get_appointment_completion_service(
     )
 
 
-def get_user_repository(
-    db: Annotated[Session, Depends(get_db)]
-) -> UserRepository:
-
-    return UserRepository(db)
-
-
 def get_auth_service(
     repository: Annotated[
         UserRepository,
@@ -359,13 +425,3 @@ def require_permission(permission_key: str):
         return current_user
 
     return permission_checker
-
-
-def get_permission_service(
-    repository: Annotated[
-        UserRepository,
-        Depends(get_user_repository)
-    ],
-) -> PermissionService:
-
-    return PermissionService(repository)

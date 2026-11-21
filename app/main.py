@@ -18,6 +18,7 @@ from app.routers import billings
 from app.routers import auth
 from app.routers import dashboard
 from app.routers import reports
+from app.routers import users, roles, permissions
 from app.core.seed import seed_initial_data
 from app.models import (
     Patient,
@@ -75,7 +76,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     max_age=600,
 )
@@ -90,6 +91,9 @@ app.include_router(billings.router)
 app.include_router(auth.router)
 app.include_router(dashboard.router)
 app.include_router(reports.router)
+app.include_router(users.router)
+app.include_router(roles.router)
+app.include_router(permissions.router)
 
 
 @app.get("/")

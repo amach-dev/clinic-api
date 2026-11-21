@@ -7,7 +7,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     func,
-    text
+    text,
 )
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -36,9 +36,20 @@ class User(Base):
         nullable=False
     )
 
+    phone: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True
+    )
+
     password: Mapped[str] = mapped_column(
         String(255),
         nullable=False
+    )
+
+    password_updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=func.now()
     )
 
     is_active: Mapped[bool] = mapped_column(

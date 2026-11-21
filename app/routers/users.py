@@ -1,0 +1,265 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.dependencies import (
+    get_current_user,
+    get_pagination,
+    get_user_service,
+    require_permission,
+)
+
+from app.models.user import User
+from app.schemas.user import (
+    UserCreate,
+    UserListResponse,
+    UserPermissionsResponse,
+    UserPermissionsUpdate,
+    UserResponse,
+    UserStatusUpdate,
+    UserUpdate,
+    UserPasswordUpdate,
+)
+from app.services.management_errors import (
+    DuplicatePermissionKeysError,
+    DuplicateUsernameError,
+    LastActiveAdminError,
+    PermissionNotFoundError,
+    RoleNotFoundError,
+)
+from app.services.user_service import UserService
+
+
+router = APIRouter(
+    prefix="/users",
+    tags=["Users"],
+)
+
+
+@router.get(
+    "/",
+    response_model=UserListResponse,
+    dependencies=[Depends(require_permission("users.view"))],
+)
+def get_users(
+    pagination: Annotated[dict, Depends(get_pagination)],
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserListResponse:
+    return service.get_users(
+        page=pagination["page"],
+        limit=pagination["limit"],
+    )
+
+
+@router.get(
+    "/{user_id}",
+    response_model=UserResponse,
+    dependencies=[Depends(require_permission("users.view"))],
+)
+def get_user(
+    user_id: int,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserResponse:
+    user = service.get_user(user_id)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return user
+
+
+@router.post(
+    "/",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("users.create"))],
+)
+def create_user(
+    data: UserCreate,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserResponse:
+    try:
+        return service.create_user(data)
+    except DuplicateUsernameError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username already exists",
+        )
+    except RoleNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Role not found",
+        )
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserResponse,
+    dependencies=[Depends(require_permission("users.edit"))],
+)
+def update_user(
+    user_id: int,
+    data: UserUpdate,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserResponse:
+    try:
+        user = service.update_user(user_id, data)
+    except DuplicateUsernameError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username already exists",
+        )
+    except RoleNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Role not found",
+        )
+    except LastActiveAdminError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The last active Admin cannot lose the Admin role",
+        )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return user
+
+@router.patch(
+    "/{user_id}/password",
+    response_model=UserResponse,
+    dependencies=[Depends(require_permission("users.edit"))],
+)
+def update_user_password(
+    user_id: int,
+    data: UserPasswordUpdate,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserResponse:
+    user = service.update_password(user_id, data)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    return user
+
+@router.patch(
+    "/{user_id}/status",
+    response_model=UserResponse,
+    dependencies=[Depends(require_permission("users.deactivate"))],
+)
+def update_user_status(
+    user_id: int,
+    data: UserStatusUpdate,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserResponse:
+    try:
+        user = service.update_status(user_id, data)
+    except LastActiveAdminError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The last active Admin cannot be deactivated",
+        )
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return user
+
+@router.get(
+    "/me/permissions",
+    response_model=UserPermissionsResponse,
+)
+def get_my_permissions(
+    current_user: Annotated[User, Depends(get_current_user)],
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserPermissionsResponse:
+    permissions = service.get_user_permissions(current_user.id)
+
+    if permissions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    return permissions
+
+@router.get(
+    "/{user_id}/permissions",
+    response_model=UserPermissionsResponse,
+    dependencies=[Depends(require_permission("permissions.manage"))],
+)
+def get_user_permissions(
+    user_id: int,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserPermissionsResponse:
+    permissions = service.get_user_permissions(user_id)
+    if permissions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return permissions
+
+
+@router.put(
+    "/{user_id}/permissions",
+    response_model=UserPermissionsResponse,
+    dependencies=[Depends(require_permission("permissions.manage"))],
+)
+def update_user_permissions(
+    user_id: int,
+    data: UserPermissionsUpdate,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserPermissionsResponse:
+    try:
+        permissions = service.update_user_permissions(user_id, data)
+    except DuplicatePermissionKeysError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Each permission may be specified only once",
+        )
+    except PermissionNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Permission not found",
+        )
+    if permissions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return permissions
+
+
+@router.delete(
+    "/{user_id}/permissions/{permission_key}",
+    response_model=UserPermissionsResponse,
+    dependencies=[Depends(require_permission("permissions.manage"))],
+)
+def delete_user_permission_override(
+    user_id: int,
+    permission_key: str,
+    service: Annotated[UserService, Depends(get_user_service)],
+) -> UserPermissionsResponse:
+    try:
+        permissions = service.delete_user_permission_override(
+            user_id,
+            permission_key,
+        )
+    except PermissionNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Permission not found",
+        )
+    if permissions is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+    return permissions
