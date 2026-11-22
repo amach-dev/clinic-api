@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field, field_validator
-
+from datetime import datetime
 
 class LoginRequest(BaseModel):
 
@@ -47,5 +47,12 @@ class CurrentUserResponse(BaseModel):
     id: int
     user_name: str
     display_name: str
+    phone: str | None
+    role_id: int
     role_name: str
+    is_active: bool
+    created_at: datetime
+    password_updated_at: datetime
     permissions: list[str]
+    
+    

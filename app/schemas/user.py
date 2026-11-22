@@ -115,3 +115,48 @@ class UserPermissionsResponse(BaseModel):
     role_permissions: list[str]
     overrides: list[UserPermissionState]
     effective_permissions: list[str]
+    
+    
+    
+class UserProfileUpdate(BaseModel):
+    user_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=100,
+    )
+
+    display_name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=150,
+    )
+
+    phone: str | None = Field(
+        default=None,
+        min_length=10,
+        max_length=10,
+    )
+
+    @field_validator("user_name", "display_name")
+    @classmethod
+    def validate_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+
+        value = value.strip()
+
+        if not value:
+            raise ValueError("This field cannot be empty")
+
+        return value
+
+    @model_validator(mode="after")
+    def validate_update(self) -> "UserProfileUpdate":
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+
+        for field in ("user_name", "display_name"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+
+        return self

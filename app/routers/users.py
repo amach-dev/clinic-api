@@ -19,6 +19,7 @@ from app.schemas.user import (
     UserStatusUpdate,
     UserUpdate,
     UserPasswordUpdate,
+    UserProfileUpdate,
 )
 from app.services.management_errors import (
     DuplicatePermissionKeysError,
@@ -92,6 +93,38 @@ def create_user(
             detail="Role not found",
         )
 
+@router.patch(
+    "/me",
+    response_model=UserResponse,
+)
+def update_my_profile(
+    data: UserProfileUpdate,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    service: Annotated[
+        UserService,
+        Depends(get_user_service),
+    ],
+) -> UserResponse:
+    try:
+        user = service.update_profile(current_user.id, data)
+
+    except DuplicateUsernameError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username already exists",
+        )
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
+    return user
+
 
 @router.patch(
     "/{user_id}",
@@ -125,6 +158,31 @@ def update_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    return user
+
+@router.patch(
+    "/me/password",
+    response_model=UserResponse,
+)
+def update_my_password(
+    data: UserPasswordUpdate,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    service: Annotated[
+        UserService,
+        Depends(get_user_service),
+    ],
+) -> UserResponse:
+    user = service.update_password(current_user.id, data)
+
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     return user
 
 @router.patch(

@@ -99,7 +99,12 @@ def get_me(
         id=current_user.id,
         user_name=current_user.user_name,
         display_name=current_user.display_name,
+        phone=current_user.phone,
+        role_id=current_user.role_id,
         role_name=current_user.role.name,
+        is_active=current_user.is_active,
+        created_at=current_user.created_at,
+        password_updated_at=current_user.password_updated_at,
         permissions=permission_service.get_effective_permissions(
             user_id=current_user.id,
             role_id=current_user.role_id,

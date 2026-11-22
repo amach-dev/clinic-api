@@ -19,6 +19,7 @@ from app.schemas.user import (
     UserStatusUpdate,
     UserUpdate,
     UserPasswordUpdate,
+    UserProfileUpdate,
 )
 from app.services.management_errors import (
     DuplicatePermissionKeysError,
@@ -250,6 +251,19 @@ class UserService:
                 role_id=user.role_id,
             ),
         )
+        
+        
+    def update_profile(
+        self,
+        user_id: int,
+        data: UserProfileUpdate,
+    ) -> UserResponse | None:
+
+        update_data = UserUpdate.model_validate(
+            data.model_dump(exclude_unset=True)
+        )
+
+        return self.update_user(user_id, update_data)
 
     def update_user_permissions(
         self,
