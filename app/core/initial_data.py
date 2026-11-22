@@ -49,7 +49,6 @@ PERMISSIONS = [
     "permissions.manage",
 
     # Settings
-    "settings.view",
     "settings.manage",
 ]
 
@@ -97,3 +96,16 @@ ROLE_PERMISSIONS = {
     ],
 }
 ROLE_PERMISSIONS_VERSION = 1
+
+SETTINGS = {
+    "working_start": "08:00",
+    "working_end": "17:00",
+    "clinic_name": "",
+    "clinic_logo": "",
+    "clinic_phone": "",
+    "clinic_phone2": "",
+    "clinic_slogan": "",
+    "doctor_name": "",
+    "doctor_specialty": "",
+    "clinic_address": "",
+}

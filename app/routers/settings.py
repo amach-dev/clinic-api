@@ -14,6 +14,7 @@ from app.services.setting_service import (
 )
 from app.dependencies import (
     get_setting_service,
+    get_current_user,
     require_permission,
 )
 
@@ -28,7 +29,7 @@ router = APIRouter(
     "/",
     response_model=list[SettingResponse],
     dependencies=[
-        Depends(require_permission("settings.view"))
+        Depends(get_current_user)
     ]
 )
 def get_settings(
@@ -44,7 +45,7 @@ def get_settings(
     "/{key}",
     response_model=SettingResponse,
     dependencies=[
-        Depends(require_permission("settings.view"))
+        Depends(get_current_user)
     ]
 )
 def get_setting(

@@ -6,10 +6,12 @@ from app.core.initial_data import (
     PERMISSIONS,
     ROLE_PERMISSIONS,
     ROLE_PERMISSIONS_VERSION,
+    SETTINGS,
 )
 
 from app.models.role import Role
 from app.models.permission import Permission
+from app.models.setting import Setting
 from app.models.system_metadata import SystemMetadata
 
 
@@ -44,7 +46,22 @@ def seed_initial_data(db: Session) -> None:
 
         db.flush()
 
-        # 3. Lock Admin role to serialize initialization
+        # 3. Create missing settings without overwriting existing values
+        existing_setting_keys = set(
+            db.scalars(
+                select(Setting.key).where(
+                    Setting.key.in_(SETTINGS)
+                )
+            ).all()
+        )
+
+        for key, value in SETTINGS.items():
+            if key not in existing_setting_keys:
+                db.add(Setting(key=key, value=value))
+
+        db.flush()
+
+        # 4. Lock Admin role to serialize initialization
         admin_role = db.scalar(
             select(Role)
             .where(Role.name == "Admin")
@@ -54,7 +71,7 @@ def seed_initial_data(db: Session) -> None:
         if admin_role is None:
             raise RuntimeError("Admin role is missing")
 
-        # 4. Check current RBAC defaults version
+        # 5. Check current RBAC defaults version
         version_record = db.get(
             SystemMetadata,
             RBAC_VERSION_KEY
@@ -75,7 +92,7 @@ def seed_initial_data(db: Session) -> None:
         if current_version >= ROLE_PERMISSIONS_VERSION:
             return
 
-        # 5. Load roles and permissions
+        # 6. Load roles and permissions
         roles = db.scalars(select(Role)).all()
         permissions = db.scalars(select(Permission)).all()
 
@@ -89,13 +106,13 @@ def seed_initial_data(db: Session) -> None:
             for permission in permissions
         }
 
-        # 6. Validate default configuration
+        # 7. Validate default configuration
         if set(ROLE_PERMISSIONS.keys()) != set(ROLES):
             raise RuntimeError(
                 "ROLE_PERMISSIONS must define every role"
             )
 
-        # 7. Apply default permissions
+        # 8. Apply default permissions
         for role_name, permission_keys in ROLE_PERMISSIONS.items():
 
             role = roles_by_name.get(role_name)
@@ -121,7 +138,7 @@ def seed_initial_data(db: Session) -> None:
                 for key in permission_keys
             ]
 
-        # 8. Save initialization version
+        # 9. Save initialization version
         if version_record is None:
             version_record = SystemMetadata(
                 key=RBAC_VERSION_KEY,
