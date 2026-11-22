@@ -34,6 +34,7 @@ from app.models import (
     UserPermissionOverride,
     role_permissions,
     SystemMetadata,
+    AuthSession,
 )
 
 

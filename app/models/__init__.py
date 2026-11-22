@@ -11,3 +11,4 @@ from app.models.permission import Permission
 from app.models.user_permission_override import UserPermissionOverride
 from app.models.role_permission import role_permissions
 from app.models.system_metadata import SystemMetadata
+from app.models.auth_session import AuthSession

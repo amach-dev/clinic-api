@@ -6,7 +6,8 @@ import jwt
 from jwt import InvalidTokenError
 from dotenv import load_dotenv
 from pwdlib import PasswordHash
-
+import hashlib
+import secrets
 
 # Load environment variables
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -53,6 +54,22 @@ if ACCESS_TOKEN_EXPIRE_MINUTES <= 0:
     raise RuntimeError("JWT expiration must be positive")
 
 
+REFRESH_TOKEN_EXPIRE_DAYS = int(
+    os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7")
+)
+
+SESSION_MAX_AGE_DAYS = int(
+    os.getenv("SESSION_MAX_AGE_DAYS", "30")
+)
+
+if REFRESH_TOKEN_EXPIRE_DAYS <= 0:
+    raise RuntimeError("Refresh token expiration must be positive")
+
+if SESSION_MAX_AGE_DAYS <= 0:
+    raise RuntimeError("Session maximum age must be positive")
+
+ACCESS_TOKEN_EXPIRE_SECONDS = ACCESS_TOKEN_EXPIRE_MINUTES * 60
+
 # Create Access Token
 def create_access_token(
     subject: int | str,
@@ -97,3 +114,15 @@ def decode_access_token(token: str) -> dict | None:
 
     except InvalidTokenError:
         return None
+    
+    
+# Generate an opaque Refresh Token
+def create_refresh_token() -> str:
+    return secrets.token_urlsafe(64)
+
+
+# Store only the SHA-256 hash of the Refresh Token
+def hash_refresh_token(token: str) -> str:
+    return hashlib.sha256(
+        token.encode("utf-8")
+    ).hexdigest()

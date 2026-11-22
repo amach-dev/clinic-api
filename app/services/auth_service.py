@@ -1,18 +1,20 @@
 from app.repositories.user_repository import UserRepository
 from app.schemas.auth import LoginRequest
-
-from app.core.security import (
-    verify_password,
-    create_access_token
-)
+from app.core.security import verify_password
+from app.services.refresh_token_service import RefreshTokenService
 
 
 class AuthService:
 
-    def __init__(self, repository: UserRepository):
+    def __init__(
+        self,
+        repository: UserRepository,
+        refresh_token_service: RefreshTokenService,
+    ):
         self.repository = repository
+        self.refresh_token_service = refresh_token_service
 
-    def login(self, login_data: LoginRequest) -> str | None:
+    def login(self, login_data: LoginRequest) -> dict | None:
 
         user = self.repository.get_by_username(
             login_data.user_name
@@ -30,8 +32,9 @@ class AuthService:
         ):
             return None
 
-        return create_access_token(user.id)
-
+        return self.refresh_token_service.create_session(
+            user.id
+        )
 
     def is_setup_required(self) -> bool:
         return not self.repository.has_any_user()

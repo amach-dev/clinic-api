@@ -5,14 +5,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.schemas.auth import LoginRequest, TokenResponse, CurrentUserResponse
 from app.services.auth_service import AuthService
 from app.dependencies import get_auth_service, get_setup_service, get_current_user, get_user_repository
-from app.schemas.auth import SetupRequest, SetupResponse
+from app.schemas.auth import SetupRequest, SetupResponse,RefreshRequest
+from app.services.refresh_token_service import RefreshTokenService
 from app.services.setup_service import (
     SetupService,
     SetupAlreadyCompletedError,
     AdminRoleNotFoundError,
 )
 from app.services.permission_service import PermissionService
-from app.dependencies import get_permission_service
+from app.dependencies import get_permission_service,get_refresh_token_service
 from app.models.user import User
 
 router = APIRouter(
@@ -33,19 +34,38 @@ def login(
     ]
 ):
 
-    token = service.login(login_data)
+    tokens = service.login(login_data)
 
-    if token is None:
+    if tokens is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password",
             headers={"WWW-Authenticate": "Bearer"}
         )
 
-    return TokenResponse(
-        access_token=token
-    )
+    return TokenResponse(**tokens)
 
+
+@router.post(
+    "/refresh",
+    response_model=TokenResponse
+)
+def refresh(
+    data: RefreshRequest,
+    service: Annotated[
+        RefreshTokenService,
+        Depends(get_refresh_token_service)
+    ],
+):
+    tokens = service.refresh_session(data.refresh_token)
+
+    if tokens is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired refresh token",
+        )
+
+    return TokenResponse(**tokens)
 @router.get("/setup-status")
 def setup_status(
     service: Annotated[AuthService, Depends(get_auth_service)]
@@ -110,3 +130,17 @@ def get_me(
             role_id=current_user.role_id,
         ),
     )
+
+@router.post("/logout")
+def logout(
+    data: RefreshRequest,
+    service: Annotated[
+        RefreshTokenService,
+        Depends(get_refresh_token_service)
+    ],
+):
+    service.revoke_session(data.refresh_token)
+
+    return {
+        "message": "Logged out successfully"
+    }

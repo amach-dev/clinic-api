@@ -34,7 +34,8 @@ from app.services.report_service import ReportService
 from app.repositories.permission_repository import PermissionRepository
 from app.services.user_service import UserService
 from app.services.role_service import RoleService
-
+from app.repositories.auth_session_repository import AuthSessionRepository
+from app.services.refresh_token_service import RefreshTokenService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -320,16 +321,50 @@ def get_appointment_completion_service(
         lab_order_repository=lab_order_repository,
         billing_repository=billing_repository
     )
+def get_auth_session_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> AuthSessionRepository:
 
+    return AuthSessionRepository(db)
+
+
+def get_refresh_token_service(
+    db: Annotated[Session, Depends(get_db)],
+
+    session_repository: Annotated[
+        AuthSessionRepository,
+        Depends(get_auth_session_repository)
+    ],
+
+    user_repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+) -> RefreshTokenService:
+
+    return RefreshTokenService(
+        db=db,
+        session_repository=session_repository,
+        user_repository=user_repository,
+    )
+    
 
 def get_auth_service(
     repository: Annotated[
         UserRepository,
         Depends(get_user_repository)
-    ]
+    ],
+
+    refresh_token_service: Annotated[
+        RefreshTokenService,
+        Depends(get_refresh_token_service)
+    ],
 ) -> AuthService:
 
-    return AuthService(repository)
+    return AuthService(
+        repository=repository,
+        refresh_token_service=refresh_token_service,
+    )
 
 def get_setup_service(
     db: Annotated[Session, Depends(get_db)]
@@ -425,3 +460,5 @@ def require_permission(permission_key: str):
         return current_user
 
     return permission_checker
+
+
