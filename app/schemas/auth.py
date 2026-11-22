@@ -60,7 +60,7 @@ class CurrentUserResponse(BaseModel):
     role_name: str
     is_active: bool
     created_at: datetime
-    password_updated_at: datetime
+    password_updated_at: datetime | None
     permissions: list[str]
     
     

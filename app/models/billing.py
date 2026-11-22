@@ -56,10 +56,10 @@ class Billing(Base):
         server_default=func.now()
     )
 
-    updated_at: Mapped[datetime] = mapped_column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime,
-        nullable=False,
-        server_default=func.now(),
+        nullable=True,
+        default=None,
         onupdate=func.now()
     )
 

@@ -46,10 +46,10 @@ class User(Base):
         nullable=False
     )
 
-    password_updated_at: Mapped[datetime] = mapped_column(
+    password_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime,
-        nullable=False,
-        server_default=func.now()
+        nullable=True,
+        default=None
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -71,10 +71,10 @@ class User(Base):
         server_default=func.now()
     )
 
-    updated_at: Mapped[datetime] = mapped_column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime,
-        nullable=False,
-        server_default=func.now(),
+        nullable=True,
+        default=None,
         onupdate=func.now()
     )
 

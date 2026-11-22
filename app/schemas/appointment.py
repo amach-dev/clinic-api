@@ -75,7 +75,7 @@ class AppointmentResponse(BaseModel):
 
     created_at: datetime
     completed_at: datetime | None
-    updated_at: datetime
+    updated_at: datetime | None
 
 class AppointmentPatientInfo(BaseModel):
 

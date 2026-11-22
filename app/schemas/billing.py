@@ -43,7 +43,7 @@ class BillingResponse(BaseModel):
     amount: Decimal
     status: BillingStatus
     created_at: datetime
-    updated_at: datetime
+    updated_at: datetime | None
     paid_at: datetime | None
 
 

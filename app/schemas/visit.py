@@ -45,4 +45,4 @@ class VisitResponse(BaseModel):
     diagnosis: str
     notes: str | None
     created_at: datetime
-    updated_at: datetime
+    updated_at: datetime | None

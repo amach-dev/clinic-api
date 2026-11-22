@@ -83,9 +83,9 @@ class UserResponse(BaseModel):
     role_id: int
     role_name: str
     is_active: bool
-    password_updated_at: datetime
+    password_updated_at: datetime | None
     created_at: datetime
-    updated_at: datetime
+    updated_at: datetime | None
 
 
 class UserListResponse(BaseModel):

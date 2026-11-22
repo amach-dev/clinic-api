@@ -100,4 +100,4 @@ class PrescriptionResponse(BaseModel):
     instructions: str | None
     quantity: int | None
     created_at: datetime
-    updated_at: datetime
+    updated_at: datetime | None
