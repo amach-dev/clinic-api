@@ -29,7 +29,7 @@ from app.services.management_errors import (
     RoleNotFoundError,
 )
 from app.services.permission_service import PermissionService
-
+from app.services.refresh_token_service import RefreshTokenService
 
 class UserService:
     def __init__(
@@ -39,12 +39,14 @@ class UserService:
         role_repository: RoleRepository,
         permission_repository: PermissionRepository,
         permission_service: PermissionService,
+        refresh_token_service: RefreshTokenService,
     ):
         self.db = db
         self.user_repository = user_repository
         self.role_repository = role_repository
         self.permission_repository = permission_repository
         self.permission_service = permission_service
+        self.refresh_token_service = refresh_token_service
 
     def get_users(self, page: int, limit: int) -> UserListResponse:
         users, total_count = self.user_repository.get_all(page, limit)
@@ -175,6 +177,12 @@ class UserService:
             user.password = hash_password(data.new_password)
             user.password_updated_at = func.now()
 
+            # Revoke all sessions in the same transaction.
+            self.refresh_token_service.revoke_all_user_sessions(
+                user_id,
+                commit=False,
+            )
+
             self.db.commit()
 
         except Exception:
@@ -187,6 +195,8 @@ class UserService:
             raise RuntimeError("Updated user could not be loaded")
 
         return self._to_response(updated_user)
+    
+    
     def update_status(
         self,
         user_id: int,
@@ -211,8 +221,16 @@ class UserService:
                 raise LastActiveAdminError
 
         user.is_active = data.is_active
+
         try:
+            if not data.is_active:
+                self.refresh_token_service.revoke_all_user_sessions(
+                    user_id,
+                    commit=False,
+                )
+
             self.db.commit()
+
         except Exception:
             self.db.rollback()
             raise

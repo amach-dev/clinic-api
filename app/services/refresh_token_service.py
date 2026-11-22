@@ -64,7 +64,6 @@ class RefreshTokenService:
         """
 
         now = self._utcnow()
-
         refresh_token = create_refresh_token()
         family_id = str(uuid4())
 
@@ -86,6 +85,7 @@ class RefreshTokenService:
         )
 
         try:
+            self.session_repository.delete_expired(now)
             self.session_repository.create(auth_session)
             self.db.commit()
 
@@ -124,22 +124,20 @@ class RefreshTokenService:
 
             now = self._utcnow()
 
-            # A revoked token being used again indicates reuse.
-            # Revoke every remaining token in the same family.
-            if current_session.revoked_at is not None:
-                self.session_repository.revoke_family(
-                    current_session.family_id,
-                    now,
-                )
-
-                self.db.commit()
-                return None
-
-            # The token or its entire login session has expired.
+            # Expiration must be checked before token reuse.
             if (
                 current_session.expires_at <= now
                 or current_session.family_expires_at <= now
             ):
+                self.session_repository.delete_expired(now)
+
+                self.db.commit()
+                return None
+
+
+            # A revoked but still valid token being reused
+            # indicates possible token theft.
+            if current_session.revoked_at is not None:
                 self.session_repository.revoke_family(
                     current_session.family_id,
                     now,
@@ -179,6 +177,8 @@ class RefreshTokenService:
                 ),
                 family_expires_at=current_session.family_expires_at,
             )
+
+            self.session_repository.delete_expired(now)
 
             self.session_repository.create(new_session)
 
@@ -230,9 +230,13 @@ class RefreshTokenService:
     def revoke_all_user_sessions(
         self,
         user_id: int,
+        *,
+        commit: bool = True,
     ) -> None:
         """
-        Revoke all login sessions belonging to a user.
+        Revoke all sessions belonging to a user.
+
+        When commit=False, the caller controls the transaction.
         """
 
         try:
@@ -241,8 +245,10 @@ class RefreshTokenService:
                 self._utcnow(),
             )
 
-            self.db.commit()
+            if commit:
+                self.db.commit()
 
         except Exception:
-            self.db.rollback()
+            if commit:
+                self.db.rollback()
             raise

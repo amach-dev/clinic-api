@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import select, update, delete, or_
 from sqlalchemy.orm import Session
 
 from app.models.auth_session import AuthSession
@@ -62,3 +62,15 @@ class AuthSessionRepository:
         )
 
         self.db.execute(statement)
+        
+    def delete_expired(self, now: datetime) -> int:
+        statement = delete(AuthSession).where(
+            or_(
+                AuthSession.expires_at <= now,
+                AuthSession.family_expires_at <= now,
+            )
+        )
+
+        result = self.db.execute(statement)
+
+        return result.rowcount or 0
