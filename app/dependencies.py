@@ -36,10 +36,33 @@ from app.services.user_service import UserService
 from app.services.role_service import RoleService
 from app.repositories.auth_session_repository import AuthSessionRepository
 from app.services.refresh_token_service import RefreshTokenService
+from app.services.notification_service import NotificationService
+from app.services.backup_service import BackupService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+
+
+
+def get_notification_service(
+    db: Annotated[Session, Depends(get_db)]
+) -> NotificationService:
+    return NotificationService(db)
+
+def get_backup_service(
+    db: Annotated[Session, Depends(get_db)],
+    notification_service: Annotated[
+        NotificationService,
+        Depends(get_notification_service),
+    ],
+) -> BackupService:
+
+    return BackupService(
+        db=db,
+        notification_service=notification_service,
+    )
+    
 def get_dashboard_repository(
     db: Annotated[Session, Depends(get_db)]
 ) -> DashboardRepository:
@@ -128,27 +151,22 @@ def get_refresh_token_service(
 
 def get_user_service(
     db: Annotated[Session, Depends(get_db)],
-
     user_repository: Annotated[
         UserRepository,
         Depends(get_user_repository)
     ],
-
     role_repository: Annotated[
         RoleRepository,
         Depends(get_role_repository)
     ],
-
     permission_repository: Annotated[
         PermissionRepository,
         Depends(get_permission_repository)
     ],
-
     permission_service: Annotated[
         PermissionService,
         Depends(get_permission_service)
     ],
-
     refresh_token_service: Annotated[
         RefreshTokenService,
         Depends(get_refresh_token_service)
@@ -189,7 +207,7 @@ def get_patient_service(
     repository: Annotated[
         PatientRepository,
         Depends(get_patient_repository)
-    ]
+    ],
 ) -> PatientService:
 
     return PatientService(repository)
@@ -313,7 +331,7 @@ def get_billing_service(
     repository: Annotated[
         BillingRepository,
         Depends(get_billing_repository)
-    ]
+    ],
 ) -> BillingService:
 
     return BillingService(repository)
@@ -345,7 +363,7 @@ def get_appointment_completion_service(
     billing_repository: Annotated[
         BillingRepository,
         Depends(get_billing_repository)
-    ]
+    ],
 
 ) -> AppointmentCompletionService:
 
@@ -355,7 +373,7 @@ def get_appointment_completion_service(
         visit_repository=visit_repository,
         prescription_repository=prescription_repository,
         lab_order_repository=lab_order_repository,
-        billing_repository=billing_repository
+        billing_repository=billing_repository,
     )
 
 

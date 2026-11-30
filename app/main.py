@@ -19,6 +19,9 @@ from app.routers import auth
 from app.routers import dashboard
 from app.routers import reports
 from app.routers import users, roles, permissions
+from app.routers import notifications
+from app.routers import backups
+
 from app.core.seed import seed_initial_data
 from app.models import (
     Patient,
@@ -35,6 +38,7 @@ from app.models import (
     role_permissions,
     SystemMetadata,
     AuthSession,
+    Notification
 )
 
 
@@ -95,7 +99,8 @@ app.include_router(reports.router)
 app.include_router(users.router)
 app.include_router(roles.router)
 app.include_router(permissions.router)
-
+app.include_router(notifications.router)
+app.include_router(backups.router)
 
 @app.get("/")
 def root():

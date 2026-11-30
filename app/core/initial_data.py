@@ -48,6 +48,8 @@ PERMISSIONS = [
     "users.deactivate",
     "permissions.manage",
 
+    # Notifications
+    "notifications.view",
     # Settings
     "settings.manage",
 ]
