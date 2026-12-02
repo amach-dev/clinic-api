@@ -2,6 +2,7 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     Response,
@@ -9,6 +10,8 @@ from fastapi import (
     Query,
 )
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.patient import (
     PatientCreate,
     PatientResponse,
@@ -39,10 +42,24 @@ router = APIRouter(
 )
 def create_patient(
     patient_data: PatientCreate,
-    service: Annotated[PatientService, Depends(get_patient_service)]
+    background_tasks: BackgroundTasks,
+    service: Annotated[
+        PatientService,
+        Depends(get_patient_service)
+    ],
 ):
-    return service.create_patient(patient_data)
+    patient = service.create_patient(patient_data)
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.PATIENTS_CREATED.value,
+            "entity": RealtimeEntity.PATIENTS.value,
+            "entity_id": patient.id,
+        }
+    )
+
+    return patient
 
 @router.get(
     "/",
@@ -140,6 +157,7 @@ def get_patient(
 def update_patient(
     patient_id: int,
     patient_data: PatientUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         PatientService,
         Depends(get_patient_service)
@@ -157,6 +175,15 @@ def update_patient(
             detail="Patient not found"
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.PATIENTS_UPDATED.value,
+            "entity": RealtimeEntity.PATIENTS.value,
+            "entity_id": patient.id,
+        }
+    )
+
     return patient
 
 
@@ -167,6 +194,7 @@ def update_patient(
 )
 def delete_patient(
     patient_id: int,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         PatientService,
         Depends(get_patient_service)
@@ -180,6 +208,15 @@ def delete_patient(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Patient not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.PATIENTS_DELETED.value,
+            "entity": RealtimeEntity.PATIENTS.value,
+            "entity_id": patient_id,
+        }
+    )
 
     return Response(
         status_code=status.HTTP_204_NO_CONTENT

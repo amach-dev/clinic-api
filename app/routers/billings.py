@@ -1,8 +1,17 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    status,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.billing import (
     BillingResponse,
     BillingUpdate,
@@ -158,6 +167,7 @@ def get_billing(
 def update_billing(
     billing_id: int,
     billing_data: BillingUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         BillingService,
         Depends(get_billing_service)
@@ -174,6 +184,15 @@ def update_billing(
             detail="Billing not found"
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.BILLINGS_UPDATED.value,
+            "entity": RealtimeEntity.BILLINGS.value,
+            "entity_id": billing.id,
+        }
+    )
+
     return billing
 
 
@@ -186,6 +205,7 @@ def update_billing(
 )
 def pay_billing(
     billing_id: int,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         BillingService,
         Depends(get_billing_service)
@@ -205,5 +225,14 @@ def pay_billing(
             status_code=status.HTTP_409_CONFLICT,
             detail="Billing is already paid"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.BILLINGS_PAY.value,
+            "entity": RealtimeEntity.BILLINGS.value,
+            "entity_id": billing.id,
+        }
+    )
 
     return billing

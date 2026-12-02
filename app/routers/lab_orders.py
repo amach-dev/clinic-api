@@ -1,7 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.lab_order import (
     LabOrderResponse,
     LabOrderUpdate
@@ -93,6 +101,7 @@ def get_lab_order(
 def update_lab_order(
     order_id: int,
     order_data: LabOrderUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         LabOrderService,
         Depends(get_lab_order_service)
@@ -105,5 +114,14 @@ def update_lab_order(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Lab order not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.LAB_ORDERS_UPDATED.value,
+            "entity": RealtimeEntity.LAB_ORDERS.value,
+            "entity_id": order.id,
+        }
+    )
 
     return order

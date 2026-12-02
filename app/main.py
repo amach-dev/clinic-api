@@ -21,6 +21,7 @@ from app.routers import reports
 from app.routers import users, roles, permissions
 from app.routers import notifications
 from app.routers import backups
+from app.routers import realtime
 
 from app.core.seed import seed_initial_data
 from app.models import (
@@ -101,6 +102,7 @@ app.include_router(roles.router)
 app.include_router(permissions.router)
 app.include_router(notifications.router)
 app.include_router(backups.router)
+app.include_router(realtime.router)
 
 @app.get("/")
 def root():

@@ -2,11 +2,14 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     status,
 )
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.models.user import User
 
 from app.schemas.backup import (
@@ -57,6 +60,7 @@ def get_backups(
     ],
 )
 def create_backup(
+    background_tasks: BackgroundTasks,
     service: Annotated[
         BackupService,
         Depends(get_backup_service),
@@ -68,7 +72,7 @@ def create_backup(
 ):
 
     try:
-        return service.create_backup(
+        backup = service.create_backup(
             actor_user_id=current_user.id,
             backup_type="manual",
             notify_success=True,
@@ -93,6 +97,16 @@ def create_backup(
             detail="Backup operation failed",
         )
         
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.BACKUPS_CREATED.value,
+            "entity": RealtimeEntity.BACKUPS.value,
+            "entity_id": backup["file_name"],
+        }
+    )
+    return backup
+
         
 @router.get(
     "/{file_name}/download",
@@ -133,6 +147,7 @@ def download_backup(
 )
 def delete_backup(
     file_name: str,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         BackupService,
         Depends(get_backup_service),
@@ -151,5 +166,14 @@ def delete_backup(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Backup file not found.",
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.BACKUPS_DELETED.value,
+            "entity": RealtimeEntity.BACKUPS.value,
+            "entity_id": file_name,
+        }
+    )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

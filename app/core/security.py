@@ -1,7 +1,8 @@
 import os
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-
+import time
+from threading import Lock
 import jwt
 from jwt import InvalidTokenError
 from dotenv import load_dotenv
@@ -126,3 +127,106 @@ def hash_refresh_token(token: str) -> str:
     return hashlib.sha256(
         token.encode("utf-8")
     ).hexdigest()
+    
+    
+    
+
+# WebSocket Ticket Configuration
+WEBSOCKET_TICKET_EXPIRE_SECONDS = int(
+    os.getenv("WEBSOCKET_TICKET_EXPIRE_SECONDS", "30")
+)
+
+if not 1 <= WEBSOCKET_TICKET_EXPIRE_SECONDS <= 120:
+    raise RuntimeError(
+        "WebSocket ticket expiration must be between 1 and 120 seconds"
+    )
+
+
+# Create a short-lived WebSocket Ticket
+def create_websocket_ticket(subject: int | str) -> str:
+    now = datetime.now(timezone.utc)
+
+    expire = now + timedelta(
+        seconds=WEBSOCKET_TICKET_EXPIRE_SECONDS
+    )
+
+    payload = {
+        "sub": str(subject),
+        "iat": now,
+        "exp": expire,
+        "jti": secrets.token_urlsafe(24),
+        "token_use": "websocket",
+    }
+
+    return jwt.encode(
+        payload,
+        SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+
+
+# Verify WebSocket Ticket
+def decode_websocket_ticket(token: str) -> dict | None:
+    try:
+        payload = jwt.decode(
+            token,
+            SECRET_KEY,
+            algorithms=[ALGORITHM],
+            options={
+                "require": [
+                    "exp",
+                    "iat",
+                    "sub",
+                    "jti",
+                    "token_use",
+                ]
+            },
+        )
+
+        if payload.get("token_use") != "websocket":
+            return None
+
+        return payload
+
+    except InvalidTokenError:
+        return None
+    
+    
+# Prevent WebSocket ticket reuse within this process
+_consumed_websocket_tickets: dict[str, int] = {}
+_websocket_ticket_lock = Lock()
+
+
+def consume_websocket_ticket(payload: dict) -> bool:
+    jti = payload.get("jti")
+    exp = payload.get("exp")
+
+    if not isinstance(jti, str):
+        return False
+
+    if not isinstance(exp, (int, float)):
+        return False
+
+    now = int(time.time())
+
+    if exp <= now:
+        return False
+
+    with _websocket_ticket_lock:
+        # Remove expired tickets
+        expired = [
+            ticket_id
+            for ticket_id, expiry in _consumed_websocket_tickets.items()
+            if expiry <= now
+        ]
+
+        for ticket_id in expired:
+            _consumed_websocket_tickets.pop(ticket_id, None)
+
+        # Reject reused tickets
+        if jti in _consumed_websocket_tickets:
+            return False
+
+        _consumed_websocket_tickets[jti] = int(exp)
+
+    return True

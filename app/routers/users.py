@@ -1,7 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.dependencies import (
     get_current_user,
     get_pagination,
@@ -78,10 +80,11 @@ def get_user(
 )
 def create_user(
     data: UserCreate,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponse:
     try:
-        return service.create_user(data)
+        user = service.create_user(data)
     except DuplicateUsernameError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -93,12 +96,24 @@ def create_user(
             detail="Role not found",
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_CREATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
+    return user
+
+
 @router.patch(
     "/me",
     response_model=UserResponse,
 )
 def update_my_profile(
     data: UserProfileUpdate,
+    background_tasks: BackgroundTasks,
     current_user: Annotated[
         User,
         Depends(get_current_user),
@@ -123,6 +138,14 @@ def update_my_profile(
             detail="User not found",
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
     return user
 
 
@@ -134,6 +157,7 @@ def update_my_profile(
 def update_user(
     user_id: int,
     data: UserUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponse:
     try:
@@ -158,6 +182,14 @@ def update_user(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
     return user
 
 @router.patch(
@@ -166,6 +198,7 @@ def update_user(
 )
 def update_my_password(
     data: UserPasswordUpdate,
+    background_tasks: BackgroundTasks,
     current_user: Annotated[
         User,
         Depends(get_current_user),
@@ -183,7 +216,16 @@ def update_my_password(
             detail="User not found",
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
     return user
+
 
 @router.patch(
     "/{user_id}/password",
@@ -193,6 +235,7 @@ def update_my_password(
 def update_user_password(
     user_id: int,
     data: UserPasswordUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponse:
     user = service.update_password(user_id, data)
@@ -203,7 +246,16 @@ def update_user_password(
             detail="User not found",
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
     return user
+
 
 @router.patch(
     "/{user_id}/status",
@@ -213,6 +265,7 @@ def update_user_password(
 def update_user_status(
     user_id: int,
     data: UserStatusUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponse:
     try:
@@ -227,7 +280,16 @@ def update_user_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": user.id,
+        }
+    )
     return user
+
 
 @router.get(
     "/me/permissions",
@@ -273,6 +335,7 @@ def get_user_permissions(
 def update_user_permissions(
     user_id: int,
     data: UserPermissionsUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserPermissionsResponse:
     try:
@@ -292,6 +355,14 @@ def update_user_permissions(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_PERMISSIONS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": permissions.user_id,
+        }
+    )
     return permissions
 
 
@@ -303,6 +374,7 @@ def update_user_permissions(
 def delete_user_permission_override(
     user_id: int,
     permission_key: str,
+    background_tasks: BackgroundTasks,
     service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserPermissionsResponse:
     try:
@@ -320,4 +392,12 @@ def delete_user_permission_override(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
         )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.USERS_PERMISSIONS_UPDATED.value,
+            "entity": RealtimeEntity.USERS.value,
+            "entity_id": permissions.user_id,
+        }
+    )
     return permissions

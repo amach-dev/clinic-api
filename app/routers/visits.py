@@ -1,7 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.visit import VisitResponse, VisitUpdate
 from app.services.visit_service import VisitService
 from app.dependencies import (
@@ -91,6 +99,7 @@ def get_visit(
 def update_visit(
     visit_id: int,
     visit_data: VisitUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[VisitService, Depends(get_visit_service)]
 ):
 
@@ -101,5 +110,14 @@ def update_visit(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Visit not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.VISITS_UPDATED.value,
+            "entity": RealtimeEntity.VISITS.value,
+            "entity_id": visit.id,
+        }
+    )
 
     return visit

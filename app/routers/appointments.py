@@ -1,7 +1,17 @@
 from typing import Annotated
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, status, Query, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+    Query,
+    Response,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import AppointmentStatus, RealtimeEntity, RealtimeEvent
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentResponse,
@@ -91,6 +101,7 @@ def handle_appointment_error(error: AppointmentRuleError):
 )
 def create_appointment(
     appointment_data: AppointmentCreate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -110,6 +121,15 @@ def create_appointment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Patient not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_CREATED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment.id,
+        }
+    )
 
     return appointment
 
@@ -146,6 +166,7 @@ def get_appointments(
 def update_appointment(
     appointment_id: int,
     appointment_data: AppointmentUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -166,6 +187,15 @@ def update_appointment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Appointment not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_UPDATED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment.id,
+        }
+    )
 
     return appointment
 
@@ -261,6 +291,7 @@ def get_appointment(
 )
 def delete_appointment(
     appointment_id: int,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -281,6 +312,15 @@ def delete_appointment(
             detail="Appointment not found"
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_DELETED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment_id,
+        }
+    )
+
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -293,6 +333,7 @@ def delete_appointment(
 )
 def cancel_appointment(
     appointment_id: int,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -316,6 +357,15 @@ def cancel_appointment(
             detail="Only scheduled appointments can be cancelled"
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_UPDATED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment.id,
+        }
+    )
+
     return appointment
 
 
@@ -328,6 +378,7 @@ def cancel_appointment(
 )
 def mark_appointment_no_show(
     appointment_id: int,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -351,6 +402,15 @@ def mark_appointment_no_show(
             detail="Only scheduled appointments can be marked as no-show"
         )
 
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_UPDATED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment.id,
+        }
+    )
+
     return appointment
 
 
@@ -365,6 +425,7 @@ def mark_appointment_no_show(
 def complete_appointment(
     appointment_id: int,
     data: AppointmentCompletionRequest,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentCompletionService,
         Depends(get_appointment_completion_service)
@@ -387,5 +448,48 @@ def complete_appointment(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only scheduled appointments can be completed"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.APPOINTMENTS_UPDATED.value,
+            "entity": RealtimeEntity.APPOINTMENTS.value,
+            "entity_id": appointment_id,
+        }
+    )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.VISITS_CREATED.value,
+            "entity": RealtimeEntity.VISITS.value,
+            "entity_id": result["visit"].id,
+        }
+    )
+    for prescription in result["prescriptions"]:
+        background_tasks.add_task(
+            websocket_manager.broadcast,
+            {
+                "type": RealtimeEvent.PRESCRIPTIONS_CREATED.value,
+                "entity": RealtimeEntity.PRESCRIPTIONS.value,
+                "entity_id": prescription.id,
+            }
+        )
+    for lab_order in result["lab_orders"]:
+        background_tasks.add_task(
+            websocket_manager.broadcast,
+            {
+                "type": RealtimeEvent.LAB_ORDERS_CREATED.value,
+                "entity": RealtimeEntity.LAB_ORDERS.value,
+                "entity_id": lab_order.id,
+            }
+        )
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.BILLINGS_CREATED.value,
+            "entity": RealtimeEntity.BILLINGS.value,
+            "entity_id": result["billing"].id,
+        }
+    )
 
     return result

@@ -7,6 +7,8 @@ from fastapi import (
     status,
 )
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.models.user import User
 
 from app.schemas.notification import (
@@ -107,6 +109,16 @@ def mark_all_as_read(
         recipient_user_id=current_user.id,
     )
 
+    if updated_count:
+        websocket_manager.publish_to_user(
+            current_user.id,
+            {
+                "type": RealtimeEvent.NOTIFICATIONS_READ_ALL.value,
+                "entity": RealtimeEntity.NOTIFICATIONS.value,
+                "entity_id": None,
+            },
+        )
+
     return {
         "updated_count": updated_count,
     }
@@ -141,5 +153,14 @@ def mark_as_read(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Notification not found",
         )
+
+    websocket_manager.publish_to_user(
+        current_user.id,
+        {
+            "type": RealtimeEvent.NOTIFICATIONS_UPDATED.value,
+            "entity": RealtimeEntity.NOTIFICATIONS.value,
+            "entity_id": notification.id,
+        },
+    )
 
     return notification

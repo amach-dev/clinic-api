@@ -1,7 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.setting import (
     SettingResponse,
     SettingUpdate,
@@ -75,13 +83,14 @@ def get_setting(
 )
 def update_settings(
     settings_data: SettingUpdateMany,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         SettingService,
         Depends(get_setting_service)
     ]
 ):
     try:
-        return service.update_many([
+        settings = service.update_many([
             (setting.key, setting.value)
             for setting in settings_data.settings
         ])
@@ -96,6 +105,18 @@ def update_settings(
             detail=str(exc)
         ) from exc
 
+    for setting in settings:
+        background_tasks.add_task(
+            websocket_manager.broadcast,
+            {
+                "type": RealtimeEvent.SETTINGS_UPDATED.value,
+                "entity": RealtimeEntity.SETTINGS.value,
+                "entity_id": setting.id,
+            }
+        )
+
+    return settings
+
 
 @router.patch(
     "/{key}",
@@ -107,6 +128,7 @@ def update_settings(
 def update_setting(
     key: str,
     setting_data: SettingUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         SettingService,
         Depends(get_setting_service)
@@ -122,5 +144,14 @@ def update_setting(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Setting not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.SETTINGS_UPDATED.value,
+            "entity": RealtimeEntity.SETTINGS.value,
+            "entity_id": setting.id,
+        }
+    )
 
     return setting

@@ -1,7 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    status,
+)
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.schemas.prescription import (
     PrescriptionResponse,
     PrescriptionUpdate
@@ -93,6 +101,7 @@ def get_prescription(
 def update_prescription(
     prescription_id: int,
     prescription_data: PrescriptionUpdate,
+    background_tasks: BackgroundTasks,
     service: Annotated[
         PrescriptionService,
         Depends(get_prescription_service)
@@ -108,5 +117,14 @@ def update_prescription(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Prescription not found"
         )
+
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.PRESCRIPTIONS_UPDATED.value,
+            "entity": RealtimeEntity.PRESCRIPTIONS.value,
+            "entity_id": prescription.id,
+        }
+    )
 
     return prescription

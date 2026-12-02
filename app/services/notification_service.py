@@ -3,6 +3,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.websocket_manager import websocket_manager
+from app.enums import RealtimeEntity, RealtimeEvent
 from app.models.notification import Notification
 from app.models.user import User
 from app.repositories.notification_repository import NotificationRepository
@@ -143,5 +145,15 @@ class NotificationService:
         except Exception:
             self.db.rollback()
             raise
+
+        for notification in notifications:
+            websocket_manager.publish_to_user(
+                notification.recipient_user_id,
+                {
+                    "type": RealtimeEvent.NOTIFICATIONS_CREATED.value,
+                    "entity": RealtimeEntity.NOTIFICATIONS.value,
+                    "entity_id": notification.id,
+                },
+            )
 
         return len(notifications)
