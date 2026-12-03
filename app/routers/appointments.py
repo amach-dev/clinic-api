@@ -17,6 +17,7 @@ from app.enums import (
     RealtimeEntity,
     RealtimeEvent,
 )
+from app.models.user import User
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentResponse,
@@ -34,9 +35,12 @@ from app.services.appointment_service import (
     WorkingHoursConfigurationError,
     AppointmentDeletionConflictError,
 )
+from app.services.appointment_realtime_service import AppointmentRealtimeService
 from app.dependencies import (
     get_appointment_service,
     get_appointment_completion_service,
+    get_appointment_realtime_service,
+    get_current_user,
     get_pagination,
     require_permission,
 )
@@ -108,7 +112,15 @@ def create_appointment(
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
-    ]
+    ],
+    realtime_service: Annotated[
+        AppointmentRealtimeService,
+        Depends(get_appointment_realtime_service),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
 ):
 
     try:
@@ -124,6 +136,11 @@ def create_appointment(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Patient not found"
         )
+
+    realtime_service.publish_created(
+        appointment_id=appointment.id,
+        creator_user_id=current_user.id,
+    )
 
     background_tasks.add_task(
         websocket_manager.broadcast,
@@ -432,7 +449,15 @@ def complete_appointment(
     service: Annotated[
         AppointmentCompletionService,
         Depends(get_appointment_completion_service)
-    ]
+    ],
+    realtime_service: Annotated[
+        AppointmentRealtimeService,
+        Depends(get_appointment_realtime_service),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
 ):
 
     result = service.complete_appointment(
@@ -451,6 +476,11 @@ def complete_appointment(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only scheduled appointments can be completed"
         )
+
+    realtime_service.publish_visit_created(
+        visit_id=result["visit"].id,
+        creator_user_id=current_user.id,
+    )
 
     background_tasks.add_task(
         websocket_manager.broadcast,

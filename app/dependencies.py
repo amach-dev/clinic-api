@@ -11,6 +11,7 @@ from app.repositories.patient_repository import PatientRepository
 from app.services.patient_service import PatientService
 from app.repositories.appointment_repository import AppointmentRepository
 from app.services.appointment_service import AppointmentService
+from app.services.appointment_realtime_service import AppointmentRealtimeService
 from app.repositories.setting_repository import SettingRepository
 from app.services.setting_service import SettingService
 from app.repositories.visit_repository import VisitRepository
@@ -21,6 +22,7 @@ from app.repositories.lab_order_repository import LabOrderRepository
 from app.services.lab_order_service import LabOrderService
 from app.repositories.billing_repository import BillingRepository
 from app.services.billing_service import BillingService
+from app.services.billing_realtime_service import BillingRealtimeService
 from app.services.appointment_completion_service import AppointmentCompletionService
 from app.repositories.user_repository import UserRepository
 from app.services.auth_service import AuthService
@@ -36,6 +38,7 @@ from app.services.user_service import UserService
 from app.services.role_service import RoleService
 from app.repositories.auth_session_repository import AuthSessionRepository
 from app.services.refresh_token_service import RefreshTokenService
+from app.repositories.notification_repository import NotificationRepository
 from app.services.notification_service import NotificationService
 from app.services.backup_service import BackupService
 
@@ -43,6 +46,30 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 
+
+
+def get_notification_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> NotificationRepository:
+    return NotificationRepository(db)
+
+
+def get_billing_realtime_service(
+    notification_repository: Annotated[
+        NotificationRepository,
+        Depends(get_notification_repository),
+    ],
+) -> BillingRealtimeService:
+    return BillingRealtimeService(notification_repository)
+
+
+def get_appointment_realtime_service(
+    notification_repository: Annotated[
+        NotificationRepository,
+        Depends(get_notification_repository),
+    ],
+) -> AppointmentRealtimeService:
+    return AppointmentRealtimeService(notification_repository)
 
 
 def get_notification_service(

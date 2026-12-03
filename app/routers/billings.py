@@ -12,6 +12,7 @@ from fastapi import (
 
 from app.core.websocket_manager import websocket_manager
 from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
+from app.models.user import User
 from app.schemas.billing import (
     BillingResponse,
     BillingUpdate,
@@ -20,8 +21,11 @@ from app.schemas.billing import (
 )
 
 from app.services.billing_service import BillingService
+from app.services.billing_realtime_service import BillingRealtimeService
 from app.dependencies import (
+    get_billing_realtime_service,
     get_billing_service,
+    get_current_user,
     get_pagination,
     require_permission,
 )
@@ -209,7 +213,15 @@ def pay_billing(
     service: Annotated[
         BillingService,
         Depends(get_billing_service)
-    ]
+    ],
+    realtime_service: Annotated[
+        BillingRealtimeService,
+        Depends(get_billing_realtime_service),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
 ):
 
     billing = service.pay_billing(billing_id)
@@ -225,6 +237,11 @@ def pay_billing(
             status_code=status.HTTP_409_CONFLICT,
             detail="Billing is already paid"
         )
+
+    realtime_service.publish_paid(
+        billing_id=billing.id,
+        payer_user_id=current_user.id,
+    )
 
     background_tasks.add_task(
         websocket_manager.broadcast,
