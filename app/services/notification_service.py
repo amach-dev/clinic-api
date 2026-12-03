@@ -4,13 +4,13 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.models.notification import Notification
 from app.models.user import User
 from app.repositories.notification_repository import NotificationRepository
 
 
-SYSTEM_NOTIFICATION_PERMISSION = "notifications.view"
+SYSTEM_NOTIFICATION_PERMISSION = PermissionKey.NOTIFICATIONS_VIEW.value
 
 
 class NotificationService:

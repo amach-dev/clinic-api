@@ -11,7 +11,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.patient import (
     PatientCreate,
     PatientResponse,
@@ -38,7 +38,7 @@ router = APIRouter(
     "/",
     response_model=PatientResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("patients.create"))]
+    dependencies=[Depends(require_permission(PermissionKey.PATIENTS_CREATE.value))]
 )
 def create_patient(
     patient_data: PatientCreate,
@@ -65,7 +65,7 @@ def create_patient(
     "/",
     response_model=PatientListResponse,
     dependencies=[
-        Depends(require_permission("patients.view"))
+        Depends(require_permission(PermissionKey.PATIENTS_VIEW.value))
     ]
 )
 def get_patients(
@@ -87,7 +87,7 @@ def get_patients(
     "/options",
     response_model=list[PatientOptionResponse],
     dependencies=[
-        Depends(require_permission("patients.view"))
+        Depends(require_permission(PermissionKey.PATIENTS_VIEW.value))
     ]
 )
 def get_patient_options(
@@ -108,7 +108,7 @@ def get_patient_options(
     "/{patient_id}/profile",
     response_model=PatientProfileResponse,
     dependencies=[
-        Depends(require_permission("patients.view"))
+        Depends(require_permission(PermissionKey.PATIENTS_VIEW.value))
     ]
 )
 def get_patient_profile(
@@ -131,7 +131,7 @@ def get_patient_profile(
 @router.get(
     "/{patient_id}",
     response_model=PatientResponse,
-    dependencies=[Depends(require_permission("patients.view"))]
+    dependencies=[Depends(require_permission(PermissionKey.PATIENTS_VIEW.value))]
 )
 def get_patient(
     patient_id: int,
@@ -152,7 +152,7 @@ def get_patient(
 @router.patch(
     "/{patient_id}",
     response_model=PatientResponse,
-    dependencies=[Depends(require_permission("patients.edit"))]
+    dependencies=[Depends(require_permission(PermissionKey.PATIENTS_EDIT.value))]
 )
 def update_patient(
     patient_id: int,
@@ -190,7 +190,7 @@ def update_patient(
 @router.delete(
     "/{patient_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_permission("patients.delete"))]
+    dependencies=[Depends(require_permission(PermissionKey.PATIENTS_DELETE.value))]
 )
 def delete_patient(
     patient_id: int,

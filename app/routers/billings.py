@@ -11,7 +11,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.billing import (
     BillingResponse,
     BillingUpdate,
@@ -37,7 +37,7 @@ router = APIRouter(
     "/",
     response_model=BillingListResponse,
     dependencies=[
-        Depends(require_permission("billing.view"))
+        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
     ]
 )
 def get_billings(
@@ -78,7 +78,7 @@ def get_billings(
     "/summary",
     response_model=BillingSummaryResponse,
     dependencies=[
-        Depends(require_permission("billing.view"))
+        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
     ]
 )
 def get_billing_summary(
@@ -98,7 +98,7 @@ def get_billing_summary(
 @router.get(
     "/unpaid/count",
     dependencies=[
-        Depends(require_permission("billing.view"))
+        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
     ]
 )
 def get_unpaid_billing_count(
@@ -111,7 +111,7 @@ def get_unpaid_billing_count(
     "/visit/{visit_id}",
     response_model=BillingResponse,
     dependencies=[
-        Depends(require_permission("billing.view"))
+        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
     ]
 )
 def get_visit_billing(
@@ -136,7 +136,7 @@ def get_visit_billing(
     "/{billing_id}",
     response_model=BillingResponse,
     dependencies=[
-        Depends(require_permission("billing.view"))
+        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
     ]
 )
 def get_billing(
@@ -161,7 +161,7 @@ def get_billing(
     "/{billing_id}",
     response_model=BillingResponse,
     dependencies=[
-        Depends(require_permission("billing.edit"))
+        Depends(require_permission(PermissionKey.BILLING_EDIT.value))
     ]
 )
 def update_billing(
@@ -200,7 +200,7 @@ def update_billing(
     "/{billing_id}/pay",
     response_model=BillingResponse,
     dependencies=[
-        Depends(require_permission("billing.pay"))
+        Depends(require_permission(PermissionKey.BILLING_PAY.value))
     ]
 )
 def pay_billing(

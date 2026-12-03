@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.lab_order import (
     LabOrderResponse,
     LabOrderUpdate
@@ -33,7 +33,7 @@ router = APIRouter(
     "/",
     response_model=list[LabOrderResponse],
     dependencies=[
-        Depends(require_permission("labOrders.view"))
+        Depends(require_permission(PermissionKey.LAB_ORDERS_VIEW.value))
     ]
 )
 def get_lab_orders(
@@ -53,7 +53,7 @@ def get_lab_orders(
     "/visit/{visit_id}",
     response_model=list[LabOrderResponse],
     dependencies=[
-        Depends(require_permission("labOrders.view"))
+        Depends(require_permission(PermissionKey.LAB_ORDERS_VIEW.value))
     ]
 )
 def get_visit_lab_orders(
@@ -70,7 +70,7 @@ def get_visit_lab_orders(
     "/{order_id}",
     response_model=LabOrderResponse,
     dependencies=[
-        Depends(require_permission("labOrders.view"))
+        Depends(require_permission(PermissionKey.LAB_ORDERS_VIEW.value))
     ]
 )
 def get_lab_order(
@@ -95,7 +95,7 @@ def get_lab_order(
     "/{order_id}",
     response_model=LabOrderResponse,
     dependencies=[
-        Depends(require_permission("labOrders.edit"))
+        Depends(require_permission(PermissionKey.LAB_ORDERS_EDIT.value))
     ]
 )
 def update_lab_order(

@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.setting import (
     SettingResponse,
     SettingUpdate,
@@ -78,7 +78,7 @@ def get_setting(
     "/",
     response_model=list[SettingResponse],
     dependencies=[
-        Depends(require_permission("settings.manage"))
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
     ]
 )
 def update_settings(
@@ -122,7 +122,7 @@ def update_settings(
     "/{key}",
     response_model=SettingResponse,
     dependencies=[
-        Depends(require_permission("settings.manage"))
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
     ]
 )
 def update_setting(

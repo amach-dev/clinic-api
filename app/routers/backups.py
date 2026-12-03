@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.models.user import User
 
 from app.schemas.backup import (
@@ -37,7 +37,7 @@ router = APIRouter(
     "/",
     response_model=list[BackupResponse],
     dependencies=[
-        Depends(require_permission("settings.manage"))
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
     ],
 )
 def get_backups(
@@ -56,7 +56,7 @@ def get_backups(
     response_model=BackupCreateResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[
-        Depends(require_permission("settings.manage"))
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
     ],
 )
 def create_backup(
@@ -111,7 +111,7 @@ def create_backup(
 @router.get(
     "/{file_name}/download",
     response_class=FileResponse,
-    dependencies=[Depends(require_permission("settings.manage"))],
+    dependencies=[Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))],
 )
 def download_backup(
     file_name: str,
@@ -142,7 +142,7 @@ def download_backup(
     "/{file_name}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[
-        Depends(require_permission("settings.manage"))
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
     ],
 )
 def delete_backup(

@@ -41,6 +41,40 @@ class RealtimeEntity(str, Enum):
     VISITS = "visits"
 
 
+class PermissionKey(str, Enum):
+    PATIENTS_VIEW = "patients.view"
+    PATIENTS_CREATE = "patients.create"
+    PATIENTS_EDIT = "patients.edit"
+    PATIENTS_DELETE = "patients.delete"
+    APPOINTMENTS_VIEW = "appointments.view"
+    APPOINTMENTS_CREATE = "appointments.create"
+    APPOINTMENTS_EDIT = "appointments.edit"
+    APPOINTMENTS_DELETE = "appointments.delete"
+    VISITS_VIEW = "visits.view"
+    VISITS_CREATE = "visits.create"
+    VISITS_EDIT = "visits.edit"
+    PRESCRIPTIONS_VIEW = "prescriptions.view"
+    PRESCRIPTIONS_EDIT = "prescriptions.edit"
+    PRESCRIPTIONS_PRINT = "prescriptions.print"
+    LAB_ORDERS_VIEW = "labOrders.view"
+    LAB_ORDERS_EDIT = "labOrders.edit"
+    LAB_ORDERS_PRINT = "labOrders.print"
+    BILLING_VIEW = "billing.view"
+    BILLING_EDIT = "billing.edit"
+    BILLING_PAY = "billing.pay"
+    REPORTS_VIEW = "reports.view"
+    USERS_VIEW = "users.view"
+    USERS_CREATE = "users.create"
+    USERS_EDIT = "users.edit"
+    USERS_DEACTIVATE = "users.deactivate"
+    PERMISSIONS_MANAGE = "permissions.manage"
+    NOTIFICATIONS_VIEW = "notifications.view"
+    SETTINGS_MANAGE = "settings.manage"
+
+
+PERMISSIONS = [permission.value for permission in PermissionKey]
+
+
 class Gender(str, Enum):
     MALE = "M"
     FEMALE = "F"

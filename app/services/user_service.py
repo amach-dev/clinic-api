@@ -2,7 +2,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.initial_data import PERMISSIONS
+from app.enums import PERMISSIONS
 from app.core.security import hash_password
 from app.models.user import User
 from app.models.user_permission_override import UserPermissionOverride

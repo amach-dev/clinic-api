@@ -8,7 +8,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.models.user import User
 
 from app.schemas.notification import (
@@ -39,7 +39,7 @@ router = APIRouter(
     "/",
     response_model=NotificationListResponse,
     dependencies=[
-        Depends(require_permission("notifications.view"))
+        Depends(require_permission(PermissionKey.NOTIFICATIONS_VIEW.value))
     ],
 )
 def get_notifications(
@@ -65,7 +65,7 @@ def get_notifications(
     "/unread-count",
     response_model=NotificationUnreadCountResponse,
     dependencies=[
-        Depends(require_permission("notifications.view"))
+        Depends(require_permission(PermissionKey.NOTIFICATIONS_VIEW.value))
     ],
 )
 def get_unread_count(
@@ -92,7 +92,7 @@ def get_unread_count(
     "/read-all",
     response_model=NotificationMarkAllReadResponse,
     dependencies=[
-        Depends(require_permission("notifications.view"))
+        Depends(require_permission(PermissionKey.NOTIFICATIONS_VIEW.value))
     ],
 )
 def mark_all_as_read(
@@ -129,7 +129,7 @@ def mark_all_as_read(
     "/{notification_id}/read",
     response_model=NotificationResponse,
     dependencies=[
-        Depends(require_permission("notifications.view"))
+        Depends(require_permission(PermissionKey.NOTIFICATIONS_VIEW.value))
     ],
 )
 def mark_as_read(

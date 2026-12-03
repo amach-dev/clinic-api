@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.dependencies import (
     get_current_user,
     get_pagination,
@@ -42,7 +42,7 @@ router = APIRouter(
 @router.get(
     "/",
     response_model=UserListResponse,
-    dependencies=[Depends(require_permission("users.view"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_VIEW.value))],
 )
 def get_users(
     pagination: Annotated[dict, Depends(get_pagination)],
@@ -57,7 +57,7 @@ def get_users(
 @router.get(
     "/{user_id}",
     response_model=UserResponse,
-    dependencies=[Depends(require_permission("users.view"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_VIEW.value))],
 )
 def get_user(
     user_id: int,
@@ -76,7 +76,7 @@ def get_user(
     "/",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("users.create"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_CREATE.value))],
 )
 def create_user(
     data: UserCreate,
@@ -152,7 +152,7 @@ def update_my_profile(
 @router.patch(
     "/{user_id}",
     response_model=UserResponse,
-    dependencies=[Depends(require_permission("users.edit"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_EDIT.value))],
 )
 def update_user(
     user_id: int,
@@ -230,7 +230,7 @@ def update_my_password(
 @router.patch(
     "/{user_id}/password",
     response_model=UserResponse,
-    dependencies=[Depends(require_permission("users.edit"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_EDIT.value))],
 )
 def update_user_password(
     user_id: int,
@@ -260,7 +260,7 @@ def update_user_password(
 @router.patch(
     "/{user_id}/status",
     response_model=UserResponse,
-    dependencies=[Depends(require_permission("users.deactivate"))],
+    dependencies=[Depends(require_permission(PermissionKey.USERS_DEACTIVATE.value))],
 )
 def update_user_status(
     user_id: int,
@@ -312,7 +312,7 @@ def get_my_permissions(
 @router.get(
     "/{user_id}/permissions",
     response_model=UserPermissionsResponse,
-    dependencies=[Depends(require_permission("permissions.manage"))],
+    dependencies=[Depends(require_permission(PermissionKey.PERMISSIONS_MANAGE.value))],
 )
 def get_user_permissions(
     user_id: int,
@@ -330,7 +330,7 @@ def get_user_permissions(
 @router.put(
     "/{user_id}/permissions",
     response_model=UserPermissionsResponse,
-    dependencies=[Depends(require_permission("permissions.manage"))],
+    dependencies=[Depends(require_permission(PermissionKey.PERMISSIONS_MANAGE.value))],
 )
 def update_user_permissions(
     user_id: int,
@@ -369,7 +369,7 @@ def update_user_permissions(
 @router.delete(
     "/{user_id}/permissions/{permission_key}",
     response_model=UserPermissionsResponse,
-    dependencies=[Depends(require_permission("permissions.manage"))],
+    dependencies=[Depends(require_permission(PermissionKey.PERMISSIONS_MANAGE.value))],
 )
 def delete_user_permission_override(
     user_id: int,

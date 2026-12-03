@@ -3,7 +3,7 @@ from datetime import datetime
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.initial_data import PERMISSIONS
+from app.enums import PERMISSIONS
 from app.models.permission import Permission
 from app.models.role_permission import role_permissions
 from app.models.user import User

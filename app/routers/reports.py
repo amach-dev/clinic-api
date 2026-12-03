@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.dependencies import get_report_service, require_permission
+from app.enums import PermissionKey
 from app.schemas.report import ReportSummaryResponse
 from app.services.report_service import ReportService
 
@@ -17,7 +18,7 @@ router = APIRouter(
 @router.get(
     "/summary",
     response_model=ReportSummaryResponse,
-    dependencies=[Depends(require_permission("reports.view"))],
+    dependencies=[Depends(require_permission(PermissionKey.REPORTS_VIEW.value))],
 )
 def get_report_summary(
     start_date: date,

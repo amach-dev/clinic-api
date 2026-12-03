@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.prescription import (
     PrescriptionResponse,
     PrescriptionUpdate
@@ -33,7 +33,7 @@ router = APIRouter(
     "/",
     response_model=list[PrescriptionResponse],
     dependencies=[
-        Depends(require_permission("prescriptions.view"))
+        Depends(require_permission(PermissionKey.PRESCRIPTIONS_VIEW.value))
     ]
 )
 def get_prescriptions(
@@ -53,7 +53,7 @@ def get_prescriptions(
     "/visit/{visit_id}",
     response_model=list[PrescriptionResponse],
     dependencies=[
-        Depends(require_permission("prescriptions.view"))
+        Depends(require_permission(PermissionKey.PRESCRIPTIONS_VIEW.value))
     ]
 )
 def get_visit_prescriptions(
@@ -70,7 +70,7 @@ def get_visit_prescriptions(
     "/{prescription_id}",
     response_model=PrescriptionResponse,
     dependencies=[
-        Depends(require_permission("prescriptions.view"))
+        Depends(require_permission(PermissionKey.PRESCRIPTIONS_VIEW.value))
     ]
 )
 def get_prescription(
@@ -95,7 +95,7 @@ def get_prescription(
     "/{prescription_id}",
     response_model=PrescriptionResponse,
     dependencies=[
-        Depends(require_permission("prescriptions.edit"))
+        Depends(require_permission(PermissionKey.PRESCRIPTIONS_EDIT.value))
     ]
 )
 def update_prescription(

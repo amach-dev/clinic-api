@@ -9,7 +9,7 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import RealtimeEntity, RealtimeEvent
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.schemas.visit import VisitResponse, VisitUpdate
 from app.services.visit_service import VisitService
 from app.dependencies import (
@@ -29,7 +29,7 @@ router = APIRouter(
     "/",
     response_model=list[VisitResponse],
     dependencies=[
-        Depends(require_permission("visits.view"))
+        Depends(require_permission(PermissionKey.VISITS_VIEW.value))
     ]
 )
 def get_visits(
@@ -47,7 +47,7 @@ def get_visits(
     "/appointment/{appointment_id}",
     response_model=VisitResponse,
     dependencies=[
-        Depends(require_permission("visits.view"))
+        Depends(require_permission(PermissionKey.VISITS_VIEW.value))
     ]
 )
 def get_visit_by_appointment(
@@ -70,7 +70,7 @@ def get_visit_by_appointment(
     "/{visit_id}",
     response_model=VisitResponse,
     dependencies=[
-        Depends(require_permission("visits.view"))
+        Depends(require_permission(PermissionKey.VISITS_VIEW.value))
     ]
 )
 def get_visit(
@@ -93,7 +93,7 @@ def get_visit(
     "/{visit_id}",
     response_model=VisitResponse,
     dependencies=[
-        Depends(require_permission("visits.edit"))
+        Depends(require_permission(PermissionKey.VISITS_EDIT.value))
     ]
 )
 def update_visit(

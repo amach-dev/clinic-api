@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.initial_data import PERMISSIONS
+from app.enums import PERMISSIONS
 from app.models.permission import Permission
 
 

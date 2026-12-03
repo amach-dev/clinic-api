@@ -1,100 +1,39 @@
+from app.enums import PERMISSIONS, PermissionKey
+
+
 ROLES = [
     "Admin",
     "Doctor",
     "Receptionist",
 ]
 
-PERMISSIONS = [
-    # Patients
-    "patients.view",
-    "patients.create",
-    "patients.edit",
-    "patients.delete",
-
-    # Appointments
-    "appointments.view",
-    "appointments.create",
-    "appointments.edit",
-    "appointments.delete",
-
-    # Visits
-    "visits.view",
-    "visits.create",
-    "visits.edit",
-
-
-    # Prescriptions
-    "prescriptions.view",
-    "prescriptions.edit",
-    "prescriptions.print",
-
-    # Lab orders
-    "labOrders.view",
-    "labOrders.edit",
-    "labOrders.print",
-
-    # Billing
-    "billing.view",
-    "billing.edit",
-    "billing.pay",
-
-    # Reports
-    "reports.view",
-
-    # Users and permissions
-    "users.view",
-    "users.create",
-    "users.edit",
-    "users.deactivate",
-    "permissions.manage",
-
-    # Notifications
-    "notifications.view",
-    # Settings
-    "settings.manage",
-]
-
 ROLE_PERMISSIONS = {
     "Admin": PERMISSIONS,
 
     "Doctor": [
-        # Patients
-        "patients.view",
-
-        # Appointments
-        "appointments.view",
-        "appointments.edit",
-
-        # Visits
-        "visits.view",
-        "visits.create",
-        "visits.edit",
-
-        # Prescriptions
-        "prescriptions.view",
-        "prescriptions.edit",
-        "prescriptions.print",
-
-        # Lab orders
-        "labOrders.view",
-        "labOrders.edit",
-        "labOrders.print",
+        PermissionKey.PATIENTS_VIEW.value,
+        PermissionKey.APPOINTMENTS_VIEW.value,
+        PermissionKey.APPOINTMENTS_EDIT.value,
+        PermissionKey.VISITS_VIEW.value,
+        PermissionKey.VISITS_CREATE.value,
+        PermissionKey.VISITS_EDIT.value,
+        PermissionKey.PRESCRIPTIONS_VIEW.value,
+        PermissionKey.PRESCRIPTIONS_EDIT.value,
+        PermissionKey.PRESCRIPTIONS_PRINT.value,
+        PermissionKey.LAB_ORDERS_VIEW.value,
+        PermissionKey.LAB_ORDERS_EDIT.value,
+        PermissionKey.LAB_ORDERS_PRINT.value,
     ],
 
     "Receptionist": [
-        # Patients
-        "patients.view",
-        "patients.create",
-        "patients.edit",
-
-        # Appointments
-        "appointments.view",
-        "appointments.create",
-        "appointments.edit",
-
-        # Billing
-        "billing.view",
-        "billing.pay",
+        PermissionKey.PATIENTS_VIEW.value,
+        PermissionKey.PATIENTS_CREATE.value,
+        PermissionKey.PATIENTS_EDIT.value,
+        PermissionKey.APPOINTMENTS_VIEW.value,
+        PermissionKey.APPOINTMENTS_CREATE.value,
+        PermissionKey.APPOINTMENTS_EDIT.value,
+        PermissionKey.BILLING_VIEW.value,
+        PermissionKey.BILLING_PAY.value,
     ],
 }
 ROLE_PERMISSIONS_VERSION = 1

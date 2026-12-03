@@ -11,7 +11,12 @@ from fastapi import (
 )
 
 from app.core.websocket_manager import websocket_manager
-from app.enums import AppointmentStatus, RealtimeEntity, RealtimeEvent
+from app.enums import (
+    AppointmentStatus,
+    PermissionKey,
+    RealtimeEntity,
+    RealtimeEvent,
+)
 from app.schemas.appointment import (
     AppointmentCreate,
     AppointmentResponse,
@@ -29,8 +34,6 @@ from app.services.appointment_service import (
     WorkingHoursConfigurationError,
     AppointmentDeletionConflictError,
 )
-from app.enums import AppointmentStatus
-
 from app.dependencies import (
     get_appointment_service,
     get_appointment_completion_service,
@@ -96,7 +99,7 @@ def handle_appointment_error(error: AppointmentRuleError):
     response_model=AppointmentResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[
-        Depends(require_permission("appointments.create"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_CREATE.value))
     ]
 )
 def create_appointment(
@@ -138,7 +141,7 @@ def create_appointment(
     "/",
     response_model=AppointmentListResponse,
     dependencies=[
-        Depends(require_permission("appointments.view"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_VIEW.value))
     ]
 )
 def get_appointments(
@@ -160,7 +163,7 @@ def get_appointments(
     "/{appointment_id}",
     response_model=AppointmentResponse,
     dependencies=[
-        Depends(require_permission("appointments.edit"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_EDIT.value))
     ]
 )
 def update_appointment(
@@ -203,7 +206,7 @@ def update_appointment(
     "/patient/{patient_id}",
     response_model=list[AppointmentResponse],
     dependencies=[
-        Depends(require_permission("appointments.view"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_VIEW.value))
     ]
 )
 def get_patient_appointments(
@@ -234,7 +237,7 @@ def get_patient_appointments(
     "/{appointment_id}/details",
     response_model=AppointmentDetailsResponse,
     dependencies=[
-        Depends(require_permission("appointments.view"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_VIEW.value))
     ]
 )
 def get_appointment_details(
@@ -260,7 +263,7 @@ def get_appointment_details(
     "/{appointment_id}",
     response_model=AppointmentResponse,
     dependencies=[
-        Depends(require_permission("appointments.view"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_VIEW.value))
     ]
 )
 def get_appointment(
@@ -286,7 +289,7 @@ def get_appointment(
     "/{appointment_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[
-        Depends(require_permission("appointments.delete"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_DELETE.value))
     ]
 )
 def delete_appointment(
@@ -328,7 +331,7 @@ def delete_appointment(
     "/{appointment_id}/cancel",
     response_model=AppointmentResponse,
     dependencies=[
-        Depends(require_permission("appointments.edit"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_EDIT.value))
     ]
 )
 def cancel_appointment(
@@ -373,7 +376,7 @@ def cancel_appointment(
     "/{appointment_id}/no-show",
     response_model=AppointmentResponse,
     dependencies=[
-        Depends(require_permission("appointments.edit"))
+        Depends(require_permission(PermissionKey.APPOINTMENTS_EDIT.value))
     ]
 )
 def mark_appointment_no_show(
@@ -418,8 +421,8 @@ def mark_appointment_no_show(
     "/{appointment_id}/complete",
     response_model=AppointmentCompletionResponse,
     dependencies=[
-        Depends(require_permission("appointments.edit")),
-        Depends(require_permission("visits.create")),
+        Depends(require_permission(PermissionKey.APPOINTMENTS_EDIT.value)),
+        Depends(require_permission(PermissionKey.VISITS_CREATE.value)),
     ]
 )
 def complete_appointment(

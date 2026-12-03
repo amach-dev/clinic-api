@@ -3,11 +3,11 @@ from sqlalchemy.orm import Session
 
 from app.core.initial_data import (
     ROLES,
-    PERMISSIONS,
     ROLE_PERMISSIONS,
     ROLE_PERMISSIONS_VERSION,
     SETTINGS,
 )
+from app.enums import PERMISSIONS
 
 from app.models.role import Role
 from app.models.permission import Permission

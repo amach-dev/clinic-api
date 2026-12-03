@@ -23,7 +23,10 @@ from app.routers import notifications
 from app.routers import backups
 from app.routers import realtime
 
+
 from app.core.seed import seed_initial_data
+from app.core.discovery_server import start_discovery_server
+
 from app.models import (
     Patient,
     Appointment,
@@ -58,17 +61,25 @@ if not CORS_ORIGINS:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
 
-    # Create database tables
-    Base.metadata.create_all(bind=engine)
+    # Start LAN discovery server
+    discovery_transport = await start_discovery_server()
 
-    # Seed initial roles and permissions
-    db = SessionLocal()
     try:
-        seed_initial_data(db)
-    finally:
-        db.close()
+        # Create database tables
+        Base.metadata.create_all(bind=engine)
 
-    yield
+        # Seed initial roles and permissions
+        db = SessionLocal()
+
+        try:
+            seed_initial_data(db)
+        finally:
+            db.close()
+
+        yield
+
+    finally:
+        discovery_transport.close()
 
 
 app = FastAPI(
