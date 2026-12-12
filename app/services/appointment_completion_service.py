@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy import func
 
 from app.enums import AppointmentStatus
@@ -97,8 +98,11 @@ class AppointmentCompletionService:
             )
 
             # 6. Complete Appointment
+            updated_at = appointment.updated_at
             appointment.status = AppointmentStatus.COMPLETED
             appointment.completed_at = func.now()
+            appointment.updated_at = updated_at
+            flag_modified(appointment, "updated_at")
 
             # Persist all changes in the current transaction
             self.db.flush()

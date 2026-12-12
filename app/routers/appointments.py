@@ -34,6 +34,9 @@ from app.services.appointment_service import (
     AppointmentNotScheduledError,
     WorkingHoursConfigurationError,
     AppointmentDeletionConflictError,
+    AppointmentDoctorNotFoundError,
+    AppointmentDoctorInactiveError,
+    DoctorTimeOffConflictError,
 )
 from app.services.appointment_realtime_service import AppointmentRealtimeService
 from app.dependencies import (
@@ -92,7 +95,23 @@ def handle_appointment_error(error: AppointmentRuleError):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Clinic working hours are not configured correctly",
         )
+    if isinstance(error, AppointmentDoctorNotFoundError):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(error),
+        )
 
+    if isinstance(error, AppointmentDoctorInactiveError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if isinstance(error, DoctorTimeOffConflictError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
     raise HTTPException(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         detail="An unexpected appointment error occurred",
@@ -168,11 +187,13 @@ def get_appointments(
         Depends(get_appointment_service)
     ],
     appointment_date: date | None = Query(default=None),
+    doctor_id: int | None = Query(default=None, gt=0),
 ):
     return service.get_appointments(
         page=pagination["page"],
         limit=pagination["limit"],
         appointment_date=appointment_date,
+        doctor_id=doctor_id,
     )
 
 

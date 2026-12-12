@@ -88,3 +88,7 @@ class User(Base):
         back_populates="user",
         passive_deletes="all"
     )
+    
+    doctor: Mapped["Doctor | None"] = relationship(
+        back_populates="user"
+    )

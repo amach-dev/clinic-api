@@ -8,6 +8,7 @@ from app.enums import AppointmentStatus
 class AppointmentCreate(BaseModel):
 
     patient_id: int = Field(gt=0)
+    doctor_id: int = Field(gt=0)
 
     appointment_date: date
     appointment_time: time
@@ -22,8 +23,9 @@ class AppointmentCreate(BaseModel):
 
 class AppointmentUpdate(BaseModel):
 
-    appointment_date: date | None = None
+    doctor_id: int | None = Field(default=None, gt=0)
 
+    appointment_date: date | None = None
     appointment_time: time | None = None
 
     reason: str | None = Field(
@@ -42,6 +44,7 @@ class AppointmentUpdate(BaseModel):
             )
 
         required_fields = {
+            "doctor_id",
             "appointment_date",
             "appointment_time",
         }
@@ -64,7 +67,8 @@ class AppointmentResponse(BaseModel):
 
     id: int
     patient_id: int
-
+    doctor_id: int
+    doctor_name: str
     appointment_date: date
     appointment_time: time
 

@@ -25,6 +25,7 @@ from app.dependencies import (
     get_patient_service,
     get_pagination,
     require_permission,
+    get_current_user,
 )
 
 
@@ -87,7 +88,7 @@ def get_patients(
     "/options",
     response_model=list[PatientOptionResponse],
     dependencies=[
-        Depends(require_permission(PermissionKey.PATIENTS_VIEW.value))
+        Depends(get_current_user)
     ]
 )
 def get_patient_options(

@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.models.role import Role
 from app.models.permission import Permission
 from app.models.role_permission import role_permissions
+from app.models.doctor import Doctor
 from app.models.user import User
 from app.models.user_permission_override import UserPermissionOverride
 from app.enums import PERMISSIONS
@@ -54,6 +55,53 @@ class UserRepository:
         )
         users = list(self.db.scalars(statement).all())
         return users, total_count
+
+    def get_options(
+        self,
+        search: str | None = None,
+        limit: int = 50,
+    ) -> list[dict]:
+        linked_doctor = exists().where(
+            Doctor.user_id == User.id
+        )
+
+        statement = (
+            select(
+                User.id,
+                User.user_name,
+                User.display_name,
+            )
+            .join(User.role)
+            .where(
+                Role.name == "Doctor",
+                User.is_active.is_(True),
+                ~linked_doctor,
+            )
+        )
+
+        if search and search.strip():
+            search_term = f"%{search.strip()}%"
+            statement = statement.where(
+                or_(
+                    User.user_name.ilike(search_term),
+                    User.display_name.ilike(search_term),
+                )
+            )
+
+        statement = (
+            statement
+            .order_by(
+                User.display_name.asc(),
+                User.user_name.asc(),
+                User.id.asc(),
+            )
+            .limit(limit)
+        )
+
+        return [
+            dict(row)
+            for row in self.db.execute(statement).mappings().all()
+        ]
 
     def username_exists(
         self,

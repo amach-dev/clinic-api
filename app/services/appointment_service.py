@@ -17,6 +17,11 @@ from app.schemas.appointment import (
 from app.enums import AppointmentStatus
 
 
+from app.repositories.doctor_repository import DoctorRepository
+
+from app.repositories.doctor_time_off_repository import (
+    DoctorTimeOffRepository
+)
 # Business rule exceptions
 
 class AppointmentRuleError(Exception):
@@ -46,6 +51,17 @@ class AppointmentDeletionConflictError(AppointmentRuleError):
 class WorkingHoursConfigurationError(AppointmentRuleError):
     pass
 
+class AppointmentDoctorNotFoundError(AppointmentRuleError):
+    pass
+
+
+class AppointmentDoctorInactiveError(AppointmentRuleError):
+    pass
+
+
+class DoctorTimeOffConflictError(AppointmentRuleError):
+    pass
+
 
 class AppointmentService:
 
@@ -54,17 +70,25 @@ class AppointmentService:
         appointment_repository: AppointmentRepository,
         patient_repository: PatientRepository,
         setting_repository: SettingRepository,
+        doctor_repository: DoctorRepository,
+        doctor_time_off_repository: DoctorTimeOffRepository,
     ):
+
         self.appointment_repository = appointment_repository
         self.patient_repository = patient_repository
         self.setting_repository = setting_repository
 
-        # All repositories use the same database session
+        self.doctor_repository = doctor_repository
+
+        self.doctor_time_off_repository = (
+            doctor_time_off_repository
+        )
+
         self.db = appointment_repository.db
 
     def _get_working_hours(self) -> tuple[time, time]:
 
-        settings = self.setting_repository.get_working_hours_for_update()
+        settings = self.setting_repository.get_working_hours()
 
         try:
             working_start = time.fromisoformat(
@@ -121,12 +145,14 @@ class AppointmentService:
 
     def _check_conflict(
         self,
+        doctor_id: int,
         appointment_date: date,
         appointment_time: time,
         exclude_appointment_id: int | None = None,
     ) -> None:
 
         conflict = self.appointment_repository.has_scheduled_conflict(
+            doctor_id=doctor_id,
             appointment_date=appointment_date,
             appointment_time=appointment_time,
             exclude_appointment_id=exclude_appointment_id,
@@ -134,7 +160,8 @@ class AppointmentService:
 
         if conflict:
             raise AppointmentConflictError(
-                "Another appointment is already scheduled at this time"
+                "Another appointment is already scheduled "
+                "for this doctor at this time"
             )
 
     # ---------------------------------------------------------
@@ -147,7 +174,25 @@ class AppointmentService:
     ):
 
         try:
-            # Ensure patient exists
+            doctor_id = appointment_data.doctor_id
+
+            # 1. Lock doctor first.
+            # All booking and schedule operations use this same lock.
+            doctor = self.doctor_repository.get_by_id_for_update(
+                doctor_id
+            )
+
+            if doctor is None:
+                raise AppointmentDoctorNotFoundError(
+                    "Doctor not found"
+                )
+
+            if not doctor.is_active:
+                raise AppointmentDoctorInactiveError(
+                    "Cannot book an appointment with an inactive doctor"
+                )
+
+            # 2. Verify patient existence after acquiring doctor lock
             patient = self.patient_repository.get_by_id(
                 appointment_data.patient_id
             )
@@ -156,9 +201,10 @@ class AppointmentService:
                 self.db.rollback()
                 return None
 
-            # Lock working-hour settings before checking availability
+            # 3. Get clinic working hours
             working_start, working_end = self._get_working_hours()
 
+            # 4. Validate general schedule
             self._validate_schedule(
                 appointment_date=appointment_data.appointment_date,
                 appointment_time=appointment_data.appointment_time,
@@ -166,11 +212,20 @@ class AppointmentService:
                 working_end=working_end,
             )
 
+            # 5. Verify doctor is not on leave
+            self._check_doctor_time_off(
+                doctor_id=doctor_id,
+                appointment_date=appointment_data.appointment_date,
+            )
+
+            # 6. Check existing scheduled appointment
             self._check_conflict(
+                doctor_id=doctor_id,
                 appointment_date=appointment_data.appointment_date,
                 appointment_time=appointment_data.appointment_time,
             )
 
+            # 7. Create appointment
             appointment = self.appointment_repository.create(
                 appointment_data
             )
@@ -234,21 +289,25 @@ class AppointmentService:
         page: int,
         limit: int,
         appointment_date: date | None = None,
+        doctor_id: int | None = None,
     ) -> AppointmentListResponse:
 
         rows, total_count = self.appointment_repository.get_all(
             page=page,
             limit=limit,
             appointment_date=appointment_date,
+            doctor_id=doctor_id,
         )
 
         items = []
 
         for appointment, first_name, last_name in rows:
 
-            appointment_data = AppointmentResponse.model_validate(
-                appointment
-            ).model_dump()
+            appointment_data = (
+                AppointmentResponse.model_validate(
+                    appointment
+                ).model_dump()
+            )
 
             items.append(
                 AppointmentListItem(
@@ -282,6 +341,7 @@ class AppointmentService:
         )
 
         schedule_fields = {
+            "doctor_id",
             "appointment_date",
             "appointment_time",
         }
@@ -291,12 +351,7 @@ class AppointmentService:
         )
 
         try:
-            # Acquire settings locks first when schedule changes.
-            # This keeps the same lock order as appointment creation.
-            if schedule_changed:
-                working_start, working_end = self._get_working_hours()
-
-            # Lock the appointment before updating it
+            # Lock appointment first
             appointment = self.appointment_repository.get_by_id_for_update(
                 appointment_id
             )
@@ -312,7 +367,11 @@ class AppointmentService:
 
             if schedule_changed:
 
-                # Use existing values for fields not included in PATCH
+                new_doctor_id = update_data.get(
+                    "doctor_id",
+                    appointment.doctor_id,
+                )
+
                 new_date = update_data.get(
                     "appointment_date",
                     appointment.appointment_date,
@@ -323,6 +382,22 @@ class AppointmentService:
                     appointment.appointment_time,
                 )
 
+                # Lock the target doctor
+                doctor = self.doctor_repository.get_by_id_for_update(
+                    new_doctor_id
+                )
+
+                if doctor is None:
+                    self.db.rollback()
+                    return None
+
+                if not doctor.is_active:
+                    raise AppointmentDoctorInactiveError(
+                        "Cannot assign an appointment to an inactive doctor"
+                    )
+
+                working_start, working_end = self._get_working_hours()
+
                 self._validate_schedule(
                     appointment_date=new_date,
                     appointment_time=new_time,
@@ -330,7 +405,13 @@ class AppointmentService:
                     working_end=working_end,
                 )
 
+                self._check_doctor_time_off(
+                    doctor_id=new_doctor_id,
+                    appointment_date=new_date,
+                )
+
                 self._check_conflict(
+                    doctor_id=new_doctor_id,
                     appointment_date=new_date,
                     appointment_time=new_time,
                     exclude_appointment_id=appointment_id,
@@ -359,28 +440,44 @@ class AppointmentService:
     def change_appointment_status(
         self,
         appointment_id: int,
-        new_status: AppointmentStatus
+        new_status: AppointmentStatus,
     ):
 
-        appointment = self.appointment_repository.get_by_id(
-            appointment_id
-        )
+        try:
+            appointment = (
+                self.appointment_repository.get_by_id_for_update(
+                    appointment_id
+                )
+            )
 
-        if appointment is None:
-            return None
+            if appointment is None:
+                self.db.rollback()
+                return None
 
-        if appointment.status != AppointmentStatus.SCHEDULED:
-            return False
+            if appointment.status != AppointmentStatus.SCHEDULED:
+                self.db.rollback()
+                return False
 
-        updated = self.appointment_repository.change_status_if_scheduled(
-            appointment_id,
-            new_status
-        )
+            updated = (
+                self.appointment_repository.change_status_if_scheduled(
+                    appointment_id,
+                    new_status,
+                )
+            )
 
-        if not updated:
-            return False
+            if not updated:
+                self.db.rollback()
+                return False
 
-        return self.appointment_repository.get_by_id(appointment_id)
+            self.db.commit()
+
+            return self.appointment_repository.get_by_id(
+                appointment_id
+            )
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def delete_appointment(self, appointment_id: int) -> bool | None:
 
@@ -424,3 +521,20 @@ class AppointmentService:
         except Exception:
             self.db.rollback()
             raise
+    def _check_doctor_time_off(
+        self,
+        doctor_id: int,
+        appointment_date: date,
+    ) -> None:
+
+        has_time_off = (
+            self.doctor_time_off_repository.has_time_off_on(
+                doctor_id=doctor_id,
+                appointment_date=appointment_date,
+            )
+        )
+
+        if has_time_off:
+            raise DoctorTimeOffConflictError(
+                "Doctor is unavailable during this period"
+            )

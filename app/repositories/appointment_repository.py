@@ -44,6 +44,7 @@ class AppointmentRepository:
             select(Appointment)
             .options(
                 joinedload(Appointment.patient),
+                joinedload(Appointment.doctor),
                 selectinload(Appointment.visit).selectinload(
                     Visit.prescriptions
                 ),
@@ -68,6 +69,7 @@ class AppointmentRepository:
 
         statement = (
             select(Appointment)
+            .options(selectinload(Appointment.doctor))
             .where(Appointment.patient_id == patient_id)
             .order_by(
                 Appointment.appointment_date,
@@ -84,6 +86,7 @@ class AppointmentRepository:
         page: int,
         limit: int,
         appointment_date: date | None = None,
+        doctor_id: int | None = None,
     ) -> tuple[list[tuple[Appointment, str, str]], int]:
 
         filters = []
@@ -92,7 +95,10 @@ class AppointmentRepository:
             filters.append(
                 Appointment.appointment_date == appointment_date
             )
-
+            if doctor_id is not None:
+                filters.append(
+                    Appointment.doctor_id == doctor_id
+                )
         # Count matching appointments before pagination
         count_statement = (
             select(func.count(Appointment.id))
@@ -116,6 +122,7 @@ class AppointmentRepository:
                 Patient,
                 Patient.id == Appointment.patient_id
             )
+            .options(selectinload(Appointment.doctor))
             .where(*filters)
             .order_by(
                 Appointment.appointment_date.asc(),
@@ -148,15 +155,9 @@ class AppointmentRepository:
             )
         )
 
-        try:
-            result = self.db.execute(statement)
-            self.db.commit()
+        result = self.db.execute(statement)
 
-            return result.rowcount == 1
-
-        except Exception:
-            self.db.rollback()
-            raise
+        return result.rowcount == 1
 
     def get_by_id_for_update(
         self,
@@ -193,6 +194,7 @@ class AppointmentRepository:
     
     def has_scheduled_conflict(
         self,
+        doctor_id: int,
         appointment_date: date,
         appointment_time: time,
         exclude_appointment_id: int | None = None,
@@ -201,6 +203,7 @@ class AppointmentRepository:
         statement = (
             select(Appointment.id)
             .where(
+                Appointment.doctor_id == doctor_id,
                 Appointment.appointment_date == appointment_date,
                 Appointment.appointment_time == appointment_time,
                 Appointment.status == AppointmentStatus.SCHEDULED,

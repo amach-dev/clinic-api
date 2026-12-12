@@ -12,6 +12,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.user import (
     UserCreate,
     UserListResponse,
+    UserOptionResponse,
     UserPermissionState,
     UserPermissionsResponse,
     UserPermissionsUpdate,
@@ -60,6 +61,19 @@ class UserService:
     def get_user(self, user_id: int) -> UserResponse | None:
         user = self.user_repository.get_by_id(user_id)
         return self._to_response(user) if user is not None else None
+
+    def get_user_options(
+        self,
+        search: str | None = None,
+        limit: int = 50,
+    ) -> list[UserOptionResponse]:
+        return [
+            UserOptionResponse(**user)
+            for user in self.user_repository.get_options(
+                search=search,
+                limit=limit,
+            )
+        ]
 
     def create_user(self, data: UserCreate) -> UserResponse:
         role = self.role_repository.get_fixed_by_id(data.role_id)

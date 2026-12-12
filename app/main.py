@@ -22,7 +22,8 @@ from app.routers import users, roles, permissions
 from app.routers import notifications
 from app.routers import backups
 from app.routers import realtime
-
+from app.routers import doctors
+from app.routers import doctors_time_off
 
 from app.core.seed import seed_initial_data
 from app.core.discovery_server import start_discovery_server
@@ -114,7 +115,9 @@ app.include_router(permissions.router)
 app.include_router(notifications.router)
 app.include_router(backups.router)
 app.include_router(realtime.router)
-
+app.include_router(doctors.router)
+app.include_router(doctors_time_off.router)
+app.include_router(doctors_time_off.all_time_offs_router)
 @app.get("/")
 def root():
     return {

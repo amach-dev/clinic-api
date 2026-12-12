@@ -71,6 +71,23 @@ def seed_initial_data(db: Session) -> None:
         if admin_role is None:
             raise RuntimeError("Admin role is missing")
 
+        roles = db.scalars(select(Role)).all()
+        permissions = db.scalars(select(Permission)).all()
+
+        roles_by_name = {
+            role.name: role
+            for role in roles
+        }
+
+        permissions_by_key = {
+            permission.key: permission
+            for permission in permissions
+        }
+
+
+
+        db.flush()
+
         # 5. Check current RBAC defaults version
         version_record = db.get(
             SystemMetadata,
@@ -93,19 +110,6 @@ def seed_initial_data(db: Session) -> None:
             return
 
         # 6. Load roles and permissions
-        roles = db.scalars(select(Role)).all()
-        permissions = db.scalars(select(Permission)).all()
-
-        roles_by_name = {
-            role.name: role
-            for role in roles
-        }
-
-        permissions_by_key = {
-            permission.key: permission
-            for permission in permissions
-        }
-
         # 7. Validate default configuration
         if set(ROLE_PERMISSIONS.keys()) != set(ROLES):
             raise RuntimeError(

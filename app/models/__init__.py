@@ -13,3 +13,5 @@ from app.models.role_permission import role_permissions
 from app.models.system_metadata import SystemMetadata
 from app.models.auth_session import AuthSession
 from app.models.notification import Notification
+from app.models.doctor import Doctor
+from app.models.doctor_time_off import DoctorTimeOff

@@ -34,8 +34,10 @@ ROLE_PERMISSIONS = {
         PermissionKey.APPOINTMENTS_EDIT.value,
         PermissionKey.BILLING_VIEW.value,
         PermissionKey.BILLING_PAY.value,
+        PermissionKey.DOCTORS_VIEW.value,
     ],
 }
+
 ROLE_PERMISSIONS_VERSION = 1
 
 SETTINGS = {

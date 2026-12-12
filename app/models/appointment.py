@@ -35,6 +35,11 @@ class Appointment(Base):
         index=True
     )
 
+    doctor_id: Mapped[int] = mapped_column(
+        ForeignKey("doctors.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True
+    )
     appointment_time: Mapped[time] = mapped_column(
         Time,
         nullable=False
@@ -93,3 +98,11 @@ class Appointment(Base):
     visit: Mapped["Visit | None"] = relationship(
         back_populates="appointment"
     )
+    
+    doctor: Mapped["Doctor"] = relationship(
+        back_populates="appointments"
+    )
+
+    @property
+    def doctor_name(self) -> str:
+        return self.doctor.full_name

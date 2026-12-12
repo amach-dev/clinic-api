@@ -1,6 +1,13 @@
 from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    status,
+)
 
 from app.core.websocket_manager import websocket_manager
 from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
@@ -22,6 +29,7 @@ from app.schemas.user import (
     UserUpdate,
     UserPasswordUpdate,
     UserProfileUpdate,
+    UserOptionResponse,
 )
 from app.services.management_errors import (
     DuplicatePermissionKeysError,
@@ -51,6 +59,22 @@ def get_users(
     return service.get_users(
         page=pagination["page"],
         limit=pagination["limit"],
+    )
+
+
+@router.get(
+    "/option",
+    response_model=list[UserOptionResponse],
+    dependencies=[Depends(get_current_user)],
+)
+def get_user_options(
+    service: Annotated[UserService, Depends(get_user_service)],
+    search: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[UserOptionResponse]:
+    return service.get_user_options(
+        search=search,
+        limit=limit,
     )
 
 

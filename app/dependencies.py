@@ -41,6 +41,16 @@ from app.services.refresh_token_service import RefreshTokenService
 from app.repositories.notification_repository import NotificationRepository
 from app.services.notification_service import NotificationService
 from app.services.backup_service import BackupService
+from app.repositories.doctor_repository import DoctorRepository
+from app.services.doctor_service import DoctorService
+from app.repositories.doctor_time_off_repository import (
+    DoctorTimeOffRepository
+)
+from app.services.doctor_time_off_service import (
+    DoctorTimeOffService
+)
+
+
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -230,6 +240,19 @@ def get_patient_repository(
     return PatientRepository(db)
 
 
+def get_doctor_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> DoctorRepository:
+
+    return DoctorRepository(db)
+
+
+def get_doctor_time_off_repository(
+    db: Annotated[Session, Depends(get_db)]
+) -> DoctorTimeOffRepository:
+
+    return DoctorTimeOffRepository(db)
+
 def get_patient_service(
     repository: Annotated[
         PatientRepository,
@@ -270,20 +293,35 @@ def get_appointment_service(
         AppointmentRepository,
         Depends(get_appointment_repository)
     ],
+
     patient_repository: Annotated[
         PatientRepository,
         Depends(get_patient_repository)
     ],
+
     setting_repository: Annotated[
         SettingRepository,
         Depends(get_setting_repository)
     ],
+
+    doctor_repository: Annotated[
+        DoctorRepository,
+        Depends(get_doctor_repository)
+    ],
+
+    doctor_time_off_repository: Annotated[
+        DoctorTimeOffRepository,
+        Depends(get_doctor_time_off_repository)
+    ],
+
 ) -> AppointmentService:
 
     return AppointmentService(
-        appointment_repository,
-        patient_repository,
-        setting_repository,
+        appointment_repository=appointment_repository,
+        patient_repository=patient_repository,
+        setting_repository=setting_repository,
+        doctor_repository=doctor_repository,
+        doctor_time_off_repository=doctor_time_off_repository,
     )
 
 def get_pagination(
@@ -521,3 +559,38 @@ def require_permission(permission_key: str):
     return permission_checker
 
 
+def get_doctor_service(
+    doctor_repository: Annotated[
+        DoctorRepository,
+        Depends(get_doctor_repository)
+    ],
+
+    user_repository: Annotated[
+        UserRepository,
+        Depends(get_user_repository)
+    ],
+
+) -> DoctorService:
+
+    return DoctorService(
+        doctor_repository=doctor_repository,
+        user_repository=user_repository,
+    )
+
+def get_doctor_time_off_service(
+    doctor_repository: Annotated[
+        DoctorRepository,
+        Depends(get_doctor_repository)
+    ],
+
+    time_off_repository: Annotated[
+        DoctorTimeOffRepository,
+        Depends(get_doctor_time_off_repository)
+    ],
+
+) -> DoctorTimeOffService:
+
+    return DoctorTimeOffService(
+        doctor_repository=doctor_repository,
+        time_off_repository=time_off_repository,
+    )

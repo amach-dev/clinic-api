@@ -95,6 +95,12 @@ class UserListResponse(BaseModel):
     limit: int
 
 
+class UserOptionResponse(BaseModel):
+    id: int
+    user_name: str
+    display_name: str
+
+
 class UserPermissionOverrideUpdate(BaseModel):
     permission_key: str = Field(min_length=1, max_length=150)
     is_allowed: bool
