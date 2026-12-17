@@ -21,7 +21,7 @@ class DoctorTimeOff(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "start_at < end_at",
+            "start_at <= end_at",
             name="ck_doctor_time_off_period"
         ),
     )

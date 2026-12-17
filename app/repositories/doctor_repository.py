@@ -1,5 +1,5 @@
 from decimal import Decimal
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import select, func, or_, and_, exists
 from sqlalchemy.orm import Session
@@ -31,13 +31,13 @@ class DoctorRepository:
         return self.db.get(Doctor, doctor_id)
 
     @staticmethod
-    def _is_on_leave_expression():
-        now = datetime.now()
+    def _is_on_leave_expression(as_of_date: date | None = None):
+        target_date = as_of_date or datetime.now().date()
 
         return exists().where(
             DoctorTimeOff.doctor_id == Doctor.id,
-            DoctorTimeOff.start_at <= now.date(),
-            DoctorTimeOff.end_at > now.date(),
+            DoctorTimeOff.start_at <= target_date,
+            DoctorTimeOff.end_at >= target_date,
         )
 
     def get_by_id_with_leave(
@@ -217,9 +217,27 @@ class DoctorRepository:
             select(Doctor)
             .where(Doctor.id == doctor_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
 
         return self.db.scalar(statement)
+
+    def get_by_ids_for_update(
+        self,
+        doctor_ids: list[int | None],
+    ) -> dict[int, Doctor]:
+        """Lock doctor rows in deterministic ID order."""
+        normalized_ids = sorted(
+            {doctor_id for doctor_id in doctor_ids if doctor_id is not None}
+        )
+        locked_doctors: dict[int, Doctor] = {}
+
+        for doctor_id in normalized_ids:
+            doctor = self.get_by_id_for_update(doctor_id)
+            if doctor is not None:
+                locked_doctors[doctor_id] = doctor
+
+        return locked_doctors
 
     def get_by_user_id(self, user_id: int) -> Doctor | None:
 
@@ -287,54 +305,61 @@ class DoctorRepository:
 
         return [(row[0], row[1]) for row in rows], total_count
 
+    
     def get_options(
-        self,
-        search: str | None = None,
-        specialization: str | None = None,
-        limit: int = 50,
-    ) -> list[dict]:
+            self,
+            search: str | None = None,
+            specialization: str | None = None,
+            limit: int = 50,
+            appointment_date: date | None = None,
+        ) -> list[dict]:
 
-        is_on_leave = self._is_on_leave_expression()
+            is_on_leave = self._is_on_leave_expression(appointment_date)
 
-        statement = select(
-            Doctor.id,
-            Doctor.full_name,
-            Doctor.specialization,
-            is_on_leave.label("is_on_leave"),
-        ).where(
-            Doctor.is_active.is_(True),
-            ~is_on_leave,
-        )
+            statement = select(
+                Doctor.id,
+                Doctor.full_name,
+                Doctor.specialization,
+                is_on_leave.label("is_on_leave"),
+            ).where(
+                Doctor.is_active.is_(True),
+            )
 
-        if search and search.strip():
+            # When an appointment date is provided,
+            # exclude doctors who are on leave on that date.
+            if appointment_date is not None:
+                statement = statement.where(~is_on_leave)
 
-            search_term = f"%{search.strip()}%"
+            if search and search.strip():
 
-            statement = statement.where(
-                or_(
-                    Doctor.full_name.ilike(search_term),
-                    Doctor.specialization.ilike(search_term),
+                search_term = f"%{search.strip()}%"
+
+                statement = statement.where(
+                    or_(
+                        Doctor.full_name.ilike(search_term),
+                        Doctor.specialization.ilike(search_term),
+                    )
                 )
+
+            if specialization:
+                statement = statement.where(
+                    Doctor.specialization == specialization
+                )
+
+            statement = (
+                statement
+                .order_by(
+                    Doctor.full_name.asc(),
+                    Doctor.id.asc(),
+                )
+                .limit(limit)
             )
 
-        if specialization:
-            statement = statement.where(
-                Doctor.specialization == specialization
-            )
+            return [
+                dict(row)
+                for row in self.db.execute(statement).mappings().all()
+            ]
 
-        statement = (
-            statement
-            .order_by(
-                Doctor.full_name.asc(),
-                Doctor.id.asc(),
-            )
-            .limit(limit)
-        )
-
-        return [
-            dict(row)
-            for row in self.db.execute(statement).mappings().all()
-        ]
 
     def update_fields(
         self,

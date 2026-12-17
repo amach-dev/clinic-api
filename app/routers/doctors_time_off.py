@@ -29,6 +29,7 @@ from app.services.doctor_time_off_service import (
     DoctorTimeOffRuleError,
     DoctorTimeOffOverlapError,
     DoctorTimeOffAppointmentConflictError,
+    DoctorTimeOffInvalidPeriodError,
 )
 
 
@@ -54,6 +55,12 @@ def handle_time_off_error(
     if isinstance(error, DoctorTimeOffOverlapError):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if isinstance(error, DoctorTimeOffInvalidPeriodError):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         )
 

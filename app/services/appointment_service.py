@@ -63,6 +63,10 @@ class DoctorTimeOffConflictError(AppointmentRuleError):
     pass
 
 
+class AppointmentConcurrentModificationError(AppointmentRuleError):
+    pass
+
+
 class AppointmentService:
 
     def __init__(
@@ -330,115 +334,187 @@ class AppointmentService:
     # Update appointment
     # ---------------------------------------------------------
 
+    
     def update_appointment(
-        self,
-        appointment_id: int,
-        appointment_data: AppointmentUpdate,
-    ):
+            self,
+            appointment_id: int,
+            appointment_data: AppointmentUpdate,
+        ):
+            update_data = appointment_data.model_dump(exclude_unset=True)
 
-        update_data = appointment_data.model_dump(
-            exclude_unset=True
-        )
+            schedule_fields = {
+                "doctor_id",
+                "appointment_date",
+                "appointment_time",
+            }
 
-        schedule_fields = {
-            "doctor_id",
-            "appointment_date",
-            "appointment_time",
-        }
+            try:
+                # Non-schedule updates only need the appointment lock.
+                if not schedule_fields.intersection(update_data):
+                    appointment = self.appointment_repository.get_by_id_for_update(
+                        appointment_id
+                    )
 
-        schedule_changed = bool(
-            schedule_fields.intersection(update_data)
-        )
+                    if appointment is None:
+                        self.db.rollback()
+                        return None
 
-        try:
-            # Lock appointment first
-            appointment = self.appointment_repository.get_by_id_for_update(
-                appointment_id
-            )
+                    if appointment.status != AppointmentStatus.SCHEDULED:
+                        raise AppointmentNotScheduledError(
+                            "Only scheduled appointments can be edited"
+                        )
 
-            if appointment is None:
+                    updated_appointment = self.appointment_repository.update_fields(
+                        appointment,
+                        update_data,
+                    )
+
+                    self.db.commit()
+                    self.db.refresh(updated_appointment)
+                    return updated_appointment
+
+                # Lock previous and target doctors in ascending ID order,
+                # then lock the appointment.
+                for attempt in range(3):
+                    snapshot = self.appointment_repository.get_by_id(
+                        appointment_id
+                    )
+
+                    if snapshot is None:
+                        self.db.rollback()
+                        return None
+
+                    expected_schedule = (
+                        snapshot.doctor_id,
+                        snapshot.appointment_date,
+                        snapshot.appointment_time,
+                    )
+
+                    target_doctor_id = update_data.get(
+                        "doctor_id",
+                        snapshot.doctor_id,
+                    )
+
+                    locked_doctors = self.doctor_repository.get_by_ids_for_update(
+                        [snapshot.doctor_id, target_doctor_id]
+                    )
+
+                    appointment = self.appointment_repository.get_by_id_for_update(
+                        appointment_id
+                    )
+
+                    if appointment is None:
+                        self.db.rollback()
+                        return None
+
+                    actual_schedule = (
+                        appointment.doctor_id,
+                        appointment.appointment_date,
+                        appointment.appointment_time,
+                    )
+
+                    # Retry if another transaction changed the schedule.
+                    if actual_schedule != expected_schedule:
+                        self.db.rollback()
+
+                        if attempt < 2:
+                            continue
+
+                        raise AppointmentConcurrentModificationError(
+                            "The appointment changed while being updated. "
+                            "Reload and try again."
+                        )
+
+                    if appointment.status != AppointmentStatus.SCHEDULED:
+                        raise AppointmentNotScheduledError(
+                            "Only scheduled appointments can be edited"
+                        )
+
+                    new_doctor_id = update_data.get(
+                        "doctor_id",
+                        appointment.doctor_id,
+                    )
+
+                    new_date = update_data.get(
+                        "appointment_date",
+                        appointment.appointment_date,
+                    )
+
+                    new_time = update_data.get(
+                        "appointment_time",
+                        appointment.appointment_time,
+                    )
+
+                    schedule_changed = any(
+                        field in update_data
+                        and update_data[field] != getattr(appointment, field)
+                        for field in schedule_fields
+                    )
+
+                    if schedule_changed:
+                        date_or_time_changed = any(
+                            field in update_data
+                            and update_data[field] != getattr(appointment, field)
+                            for field in (
+                                "appointment_date",
+                                "appointment_time",
+                            )
+                        )
+
+                        if date_or_time_changed or new_doctor_id is not None:
+                            working_start, working_end = self._get_working_hours()
+
+                            self._validate_schedule(
+                                appointment_date=new_date,
+                                appointment_time=new_time,
+                                working_start=working_start,
+                                working_end=working_end,
+                            )
+
+                        if new_doctor_id is not None:
+                            doctor = locked_doctors.get(new_doctor_id)
+
+                            if doctor is None:
+                                raise AppointmentDoctorNotFoundError(
+                                    "Doctor not found"
+                                )
+
+                            if not doctor.is_active:
+                                raise AppointmentDoctorInactiveError(
+                                    "Cannot assign an appointment to an inactive doctor"
+                                )
+
+                            self._check_doctor_time_off(
+                                doctor_id=new_doctor_id,
+                                appointment_date=new_date,
+                            )
+
+                            self._check_conflict(
+                                doctor_id=new_doctor_id,
+                                appointment_date=new_date,
+                                appointment_time=new_time,
+                                exclude_appointment_id=appointment_id,
+                            )
+
+                    updated_appointment = self.appointment_repository.update_fields(
+                        appointment,
+                        update_data,
+                    )
+
+                    self.db.commit()
+                    self.db.refresh(updated_appointment)
+
+                    return updated_appointment
+
+                raise AppointmentConcurrentModificationError(
+                    "The appointment changed while being updated. "
+                    "Reload and try again."
+                )
+
+            except Exception:
                 self.db.rollback()
-                return None
+                raise
 
-            if appointment.status != AppointmentStatus.SCHEDULED:
-                raise AppointmentNotScheduledError(
-                    "Only scheduled appointments can be edited"
-                )
-
-            if schedule_changed:
-
-                new_doctor_id = update_data.get(
-                    "doctor_id",
-                    appointment.doctor_id,
-                )
-
-                new_date = update_data.get(
-                    "appointment_date",
-                    appointment.appointment_date,
-                )
-
-                new_time = update_data.get(
-                    "appointment_time",
-                    appointment.appointment_time,
-                )
-
-                schedule_date_or_time_changed = bool(
-                    {"appointment_date", "appointment_time"}
-                    .intersection(update_data)
-                )
-
-                if schedule_date_or_time_changed or new_doctor_id is not None:
-                    working_start, working_end = self._get_working_hours()
-
-                    self._validate_schedule(
-                        appointment_date=new_date,
-                        appointment_time=new_time,
-                        working_start=working_start,
-                        working_end=working_end,
-                    )
-
-                if new_doctor_id is not None:
-                    doctor = self.doctor_repository.get_by_id_for_update(
-                        new_doctor_id
-                    )
-
-                    if doctor is None:
-                        raise AppointmentDoctorNotFoundError(
-                            "Doctor not found"
-                        )
-
-                    if not doctor.is_active:
-                        raise AppointmentDoctorInactiveError(
-                            "Cannot assign an appointment to an inactive doctor"
-                        )
-
-                    self._check_doctor_time_off(
-                        doctor_id=new_doctor_id,
-                        appointment_date=new_date,
-                    )
-
-                    self._check_conflict(
-                        doctor_id=new_doctor_id,
-                        appointment_date=new_date,
-                        appointment_time=new_time,
-                        exclude_appointment_id=appointment_id,
-                    )
-
-            updated_appointment = (
-                self.appointment_repository.update_fields(
-                    appointment,
-                    update_data,
-                )
-            )
-
-            self.db.commit()
-            self.db.refresh(updated_appointment)
-
-            return updated_appointment
-
-        except Exception:
-            self.db.rollback()
-            raise
 
     # ---------------------------------------------------------
     # Change appointment status

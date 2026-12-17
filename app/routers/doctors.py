@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import (
@@ -146,6 +147,8 @@ def get_doctor_options(
         max_length=100
     ),
 
+    appointment_date: date | None = Query(default=None),
+
     limit: int = Query(default=50, ge=1, le=100),
 ):
 
@@ -153,6 +156,7 @@ def get_doctor_options(
         search=search,
         specialization=specialization,
         limit=limit,
+        appointment_date=appointment_date,
     )
 
 

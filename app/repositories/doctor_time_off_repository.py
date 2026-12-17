@@ -85,7 +85,7 @@ class DoctorTimeOffRepository:
 
         if start_from is not None:
             statement = statement.where(
-                DoctorTimeOff.end_at > start_from
+                DoctorTimeOff.end_at >= start_from
             )
 
         if end_before is not None:
@@ -111,8 +111,8 @@ class DoctorTimeOffRepository:
             select(DoctorTimeOff.id)
             .where(
                 DoctorTimeOff.doctor_id == doctor_id,
-                DoctorTimeOff.start_at < end_at,
-                DoctorTimeOff.end_at > start_at,
+                DoctorTimeOff.start_at <= end_at,
+                DoctorTimeOff.end_at >= start_at,
             )
         )
 
@@ -138,7 +138,7 @@ class DoctorTimeOffRepository:
                 Appointment.doctor_id == doctor_id,
                 Appointment.status == AppointmentStatus.SCHEDULED,
                 Appointment.appointment_date >= start_at,
-                Appointment.appointment_date < end_at,
+                Appointment.appointment_date <= end_at,
             )
             .order_by(
                 Appointment.appointment_date,
@@ -171,9 +171,11 @@ class DoctorTimeOffRepository:
             select(DoctorTimeOff)
             .where(DoctorTimeOff.id == time_off_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
 
         return self.db.scalar(statement)
+
     def has_time_off_on(
         self,
         doctor_id: int,
@@ -185,7 +187,7 @@ class DoctorTimeOffRepository:
             .where(
                 DoctorTimeOff.doctor_id == doctor_id,
                 DoctorTimeOff.start_at <= appointment_date,
-                DoctorTimeOff.end_at > appointment_date,
+                DoctorTimeOff.end_at >= appointment_date,
             )
             .limit(1)
             .with_for_update()

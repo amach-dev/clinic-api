@@ -5,6 +5,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    field_validator,
     model_validator,
 )
 
@@ -35,6 +36,18 @@ class DoctorCreate(BaseModel):
         max_length=20
     )
 
+    @field_validator("full_name", "specialization", mode="before")
+    @classmethod
+    def strip_required_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("license_number", "phone", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
 class DoctorUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
@@ -60,6 +73,18 @@ class DoctorUpdate(BaseModel):
         default=None,
         max_length=20
     )
+
+    @field_validator("full_name", "specialization", mode="before")
+    @classmethod
+    def strip_required_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("license_number", "phone", mode="before")
+    @classmethod
+    def normalize_optional_text(cls, value):
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @model_validator(mode="after")
     def validate_update(self):

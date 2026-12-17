@@ -37,6 +37,7 @@ from app.services.appointment_service import (
     AppointmentDoctorNotFoundError,
     AppointmentDoctorInactiveError,
     DoctorTimeOffConflictError,
+    AppointmentConcurrentModificationError,
 )
 from app.services.appointment_realtime_service import AppointmentRealtimeService
 from app.dependencies import (
@@ -102,6 +103,12 @@ def handle_appointment_error(error: AppointmentRuleError):
         )
 
     if isinstance(error, AppointmentDoctorInactiveError):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if isinstance(error, AppointmentConcurrentModificationError):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),

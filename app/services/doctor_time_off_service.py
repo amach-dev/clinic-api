@@ -41,6 +41,10 @@ class DoctorTimeOffAppointmentConflictError(
     pass
 
 
+class DoctorTimeOffInvalidPeriodError(DoctorTimeOffRuleError):
+    pass
+
+
 class DoctorTimeOffService:
 
     def __init__(
@@ -67,9 +71,9 @@ class DoctorTimeOffService:
         exclude_time_off_id: int | None = None,
     ) -> None:
 
-        if start_at >= end_at:
-            raise ValueError(
-                "Start date must be before end date"
+        if start_at > end_at:
+            raise DoctorTimeOffInvalidPeriodError(
+                "End date must be on or after start date"
             )
 
         # Prevent overlapping time-off periods

@@ -21,9 +21,9 @@ class DoctorTimeOffCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_period(self):
-        if self.start_at >= self.end_at:
+        if self.start_at > self.end_at:
             raise ValueError(
-                "Start date must be before end date"
+                "End date must be on or after start date"
             )
 
         return self

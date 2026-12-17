@@ -1,3 +1,4 @@
+from datetime import date
 from sqlalchemy.exc import IntegrityError
 
 from app.repositories.doctor_repository import DoctorRepository
@@ -234,12 +235,14 @@ class DoctorService:
         search: str | None = None,
         specialization: str | None = None,
         limit: int = 50,
+        appointment_date: date | None = None,
     ) -> list[dict]:
 
         return self.doctor_repository.get_options(
             search=search,
             specialization=specialization,
             limit=limit,
+            appointment_date=appointment_date,
         )
 
     # ---------------------------------------------------------

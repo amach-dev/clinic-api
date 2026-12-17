@@ -169,6 +169,7 @@ class AppointmentRepository:
             select(Appointment)
             .where(Appointment.id == appointment_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
 
         return self.db.scalar(statement)
