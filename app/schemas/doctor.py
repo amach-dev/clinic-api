@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime, time
+from decimal import Decimal
 
 from pydantic import (
     BaseModel,
@@ -6,6 +7,8 @@ from pydantic import (
     Field,
     model_validator,
 )
+
+from app.enums import AppointmentStatus, BillingStatus
 
 
 class DoctorCreate(BaseModel):
@@ -121,6 +124,51 @@ class DoctorOptionResponse(BaseModel):
     full_name: str
     specialization: str
     is_on_leave: bool
+
+
+class DoctorNextAppointment(BaseModel):
+    id: int
+    appointment_date: date
+    appointment_time: time
+    status: AppointmentStatus
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class DoctorStatistics(BaseModel):
+    appointments_count: int
+    visits_count: int
+    last_visit_at: datetime | None
+    next_appointment: DoctorNextAppointment | None
+    balance: Decimal
+
+
+class DoctorVisitHistory(BaseModel):
+    id: int
+    appointment_id: int
+    appointment_date: date
+    reason: str | None
+    diagnosis: str
+    notes: str | None
+    created_at: datetime
+
+
+class DoctorBillingHistory(BaseModel):
+    id: int
+    visit_id: int
+    appointment_date: date
+    reason: str | None
+    amount: Decimal
+    status: BillingStatus
+    created_at: datetime
+    paid_at: datetime | None
+
+
+class DoctorProfileResponse(BaseModel):
+    doctor: DoctorResponse
+    statistics: DoctorStatistics
+    visits: list[DoctorVisitHistory]
+    billings: list[DoctorBillingHistory]
     
     
 class DoctorStatusUpdate(BaseModel):

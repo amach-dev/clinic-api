@@ -24,6 +24,7 @@ from app.schemas.doctor import (
     DoctorOptionResponse,
     DoctorStatusUpdate,
     DoctorUserLinkUpdate,
+    DoctorProfileResponse,
 )
 
 from app.services.doctor_service import (
@@ -153,6 +154,31 @@ def get_doctor_options(
         specialization=specialization,
         limit=limit,
     )
+
+
+@router.get(
+    "/{doctor_id}/profile",
+    response_model=DoctorProfileResponse,
+    dependencies=[
+        Depends(require_permission(PermissionKey.DOCTORS_VIEW.value))
+    ]
+)
+def get_doctor_profile(
+    doctor_id: int,
+    service: Annotated[
+        DoctorService,
+        Depends(get_doctor_service)
+    ],
+):
+    profile = service.get_doctor_profile(doctor_id)
+
+    if profile is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Doctor not found",
+        )
+
+    return profile
 
 
 # ---------------------------------------------------------

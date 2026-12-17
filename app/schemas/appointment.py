@@ -44,7 +44,6 @@ class AppointmentUpdate(BaseModel):
             )
 
         required_fields = {
-            "doctor_id",
             "appointment_date",
             "appointment_time",
         }
@@ -61,14 +60,25 @@ class AppointmentUpdate(BaseModel):
         return self
 
 
+class AppointmentDoctorInfo(BaseModel):
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    specialization: str
+
+
 class AppointmentResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     patient_id: int
-    doctor_id: int
-    doctor_name: str
+    doctor_id: int | None
+    doctor: AppointmentDoctorInfo | None
+    doctor_name: str | None
+    doctor_specialization: str | None
     appointment_date: date
     appointment_time: time
 
@@ -80,6 +90,7 @@ class AppointmentResponse(BaseModel):
     created_at: datetime
     completed_at: datetime | None
     updated_at: datetime | None
+
 
 class AppointmentPatientInfo(BaseModel):
 

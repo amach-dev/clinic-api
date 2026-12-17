@@ -1,4 +1,5 @@
 from datetime import date, time, datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     Integer,
@@ -18,6 +19,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 from app.enums import AppointmentStatus
 
+if TYPE_CHECKING:
+    from app.models.doctor import Doctor
+    from app.models.patient import Patient
+    from app.models.visit import Visit
+
 
 class Appointment(Base):
 
@@ -35,9 +41,9 @@ class Appointment(Base):
         index=True
     )
 
-    doctor_id: Mapped[int] = mapped_column(
+    doctor_id: Mapped[int | None] = mapped_column(
         ForeignKey("doctors.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
         index=True
     )
     appointment_time: Mapped[time] = mapped_column(
@@ -99,10 +105,18 @@ class Appointment(Base):
         back_populates="appointment"
     )
     
-    doctor: Mapped["Doctor"] = relationship(
+    doctor: Mapped["Doctor | None"] = relationship(
         back_populates="appointments"
     )
 
     @property
-    def doctor_name(self) -> str:
-        return self.doctor.full_name
+    def doctor_name(self) -> str | None:
+        return self.doctor.full_name if self.doctor is not None else None
+
+    @property
+    def doctor_specialization(self) -> str | None:
+        return (
+            self.doctor.specialization
+            if self.doctor is not None
+            else None
+        )

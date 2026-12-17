@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.enums import AppointmentStatus, BillingStatus
 from app.models.appointment import Appointment
 from app.models.billing import Billing
+from app.models.doctor import Doctor
 from app.models.patient import Patient
 from app.models.visit import Visit
 
@@ -79,8 +80,12 @@ class DashboardRepository:
                 Appointment.reason,
                 Patient.first_name,
                 Patient.last_name,
+                Doctor.id.label("doctor_id"),
+                Doctor.full_name.label("doctor_full_name"),
+                Doctor.specialization.label("doctor_specialization"),
             )
             .join(Patient, Patient.id == Appointment.patient_id)
+            .outerjoin(Doctor, Doctor.id == Appointment.doctor_id)
             .where(
                 Appointment.appointment_date == func.current_date(),
                 Appointment.appointment_time >= func.current_time(),

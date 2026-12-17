@@ -95,10 +95,11 @@ class AppointmentRepository:
             filters.append(
                 Appointment.appointment_date == appointment_date
             )
-            if doctor_id is not None:
-                filters.append(
-                    Appointment.doctor_id == doctor_id
-                )
+
+        if doctor_id is not None:
+            filters.append(
+                Appointment.doctor_id == doctor_id
+            )
         # Count matching appointments before pagination
         count_statement = (
             select(func.count(Appointment.id))

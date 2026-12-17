@@ -382,40 +382,47 @@ class AppointmentService:
                     appointment.appointment_time,
                 )
 
-                # Lock the target doctor
-                doctor = self.doctor_repository.get_by_id_for_update(
-                    new_doctor_id
+                schedule_date_or_time_changed = bool(
+                    {"appointment_date", "appointment_time"}
+                    .intersection(update_data)
                 )
 
-                if doctor is None:
-                    self.db.rollback()
-                    return None
+                if schedule_date_or_time_changed or new_doctor_id is not None:
+                    working_start, working_end = self._get_working_hours()
 
-                if not doctor.is_active:
-                    raise AppointmentDoctorInactiveError(
-                        "Cannot assign an appointment to an inactive doctor"
+                    self._validate_schedule(
+                        appointment_date=new_date,
+                        appointment_time=new_time,
+                        working_start=working_start,
+                        working_end=working_end,
                     )
 
-                working_start, working_end = self._get_working_hours()
+                if new_doctor_id is not None:
+                    doctor = self.doctor_repository.get_by_id_for_update(
+                        new_doctor_id
+                    )
 
-                self._validate_schedule(
-                    appointment_date=new_date,
-                    appointment_time=new_time,
-                    working_start=working_start,
-                    working_end=working_end,
-                )
+                    if doctor is None:
+                        raise AppointmentDoctorNotFoundError(
+                            "Doctor not found"
+                        )
 
-                self._check_doctor_time_off(
-                    doctor_id=new_doctor_id,
-                    appointment_date=new_date,
-                )
+                    if not doctor.is_active:
+                        raise AppointmentDoctorInactiveError(
+                            "Cannot assign an appointment to an inactive doctor"
+                        )
 
-                self._check_conflict(
-                    doctor_id=new_doctor_id,
-                    appointment_date=new_date,
-                    appointment_time=new_time,
-                    exclude_appointment_id=appointment_id,
-                )
+                    self._check_doctor_time_off(
+                        doctor_id=new_doctor_id,
+                        appointment_date=new_date,
+                    )
+
+                    self._check_conflict(
+                        doctor_id=new_doctor_id,
+                        appointment_date=new_date,
+                        appointment_time=new_time,
+                        exclude_appointment_id=appointment_id,
+                    )
 
             updated_appointment = (
                 self.appointment_repository.update_fields(

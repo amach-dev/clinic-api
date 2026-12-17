@@ -7,6 +7,7 @@ from app.schemas.doctor import (
     DoctorCreate,
     DoctorUpdate,
     DoctorResponse,
+    DoctorProfileResponse,
 )
 
 from app.models.doctor import Doctor
@@ -173,6 +174,24 @@ class DoctorService:
         doctor, is_on_leave = result
 
         return self._build_doctor_response(doctor, is_on_leave)
+
+    def get_doctor_profile(
+        self,
+        doctor_id: int,
+    ) -> DoctorProfileResponse | None:
+        profile = self.doctor_repository.get_profile(doctor_id)
+
+        if profile is None:
+            return None
+
+        doctor, is_on_leave = profile["doctor"]
+
+        return DoctorProfileResponse(
+            doctor=self._build_doctor_response(doctor, is_on_leave),
+            statistics=profile["statistics"],
+            visits=profile["visits"],
+            billings=profile["billings"],
+        )
 
     def get_doctor_by_user(
         self,

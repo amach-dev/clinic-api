@@ -14,6 +14,12 @@ class DashboardStats(BaseModel):
     completed_visits_this_month: int
 
 
+class DashboardDoctor(BaseModel):
+    id: int
+    full_name: str
+    specialization: str
+
+
 class DashboardAppointment(BaseModel):
     id: int
     patient_id: int
@@ -22,6 +28,7 @@ class DashboardAppointment(BaseModel):
     reason: str | None
     first_name: str
     last_name: str
+    doctor: DashboardDoctor | None = None
 
 
 class DashboardActivity(BaseModel):

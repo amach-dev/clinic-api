@@ -1,3 +1,4 @@
+from decimal import Decimal
 from datetime import datetime
 
 from sqlalchemy import select, func, or_, and_, exists
@@ -6,7 +7,9 @@ from sqlalchemy.orm import Session
 from app.models.doctor import Doctor
 from app.models.doctor_time_off import DoctorTimeOff
 from app.models.appointment import Appointment
-from app.enums import AppointmentStatus
+from app.models.billing import Billing
+from app.models.visit import Visit
+from app.enums import AppointmentStatus, BillingStatus
 
 
 class DoctorRepository:
@@ -56,6 +59,154 @@ class DoctorRepository:
             return None
 
         return row[0], row[1]
+
+    def get_profile(self, doctor_id: int) -> dict | None:
+        doctor_data = self.get_by_id_with_leave(doctor_id)
+
+        if doctor_data is None:
+            return None
+
+        now = datetime.now()
+
+        appointments_count = self.db.scalar(
+            select(func.count(Appointment.id)).where(
+                Appointment.doctor_id == doctor_id
+            )
+        ) or 0
+
+        visit_stats = self.db.execute(
+            select(
+                func.count(Visit.id),
+                func.max(Visit.created_at),
+            )
+            .join(
+                Appointment,
+                Visit.appointment_id == Appointment.id
+            )
+            .where(Appointment.doctor_id == doctor_id)
+        ).one()
+
+        next_appointment = self.db.scalar(
+            select(Appointment)
+            .where(
+                Appointment.doctor_id == doctor_id,
+                Appointment.status == AppointmentStatus.SCHEDULED,
+                or_(
+                    Appointment.appointment_date > now.date(),
+                    and_(
+                        Appointment.appointment_date == now.date(),
+                        Appointment.appointment_time >= now.time().replace(
+                            microsecond=0
+                        ),
+                    ),
+                ),
+            )
+            .order_by(
+                Appointment.appointment_date.asc(),
+                Appointment.appointment_time.asc(),
+            )
+            .limit(1)
+        )
+
+        balance = self.db.scalar(
+            select(
+                func.coalesce(
+                    func.sum(Billing.amount),
+                    Decimal("0.00"),
+                )
+            )
+            .select_from(Billing)
+            .join(
+                Visit,
+                Billing.visit_id == Visit.id
+            )
+            .join(
+                Appointment,
+                Visit.appointment_id == Appointment.id
+            )
+            .where(
+                Appointment.doctor_id == doctor_id,
+                Billing.status == BillingStatus.UNPAID,
+            )
+        ) or Decimal("0.00")
+
+        visit_rows = self.db.execute(
+            select(
+                Visit,
+                Appointment.appointment_date,
+                Appointment.reason,
+            )
+            .join(
+                Appointment,
+                Visit.appointment_id == Appointment.id
+            )
+            .where(Appointment.doctor_id == doctor_id)
+            .order_by(
+                Visit.created_at.desc(),
+                Visit.id.desc(),
+            )
+        ).all()
+
+        visits = [
+            {
+                "id": visit.id,
+                "appointment_id": visit.appointment_id,
+                "appointment_date": appointment_date,
+                "reason": appointment_reason,
+                "diagnosis": visit.diagnosis,
+                "notes": visit.notes,
+                "created_at": visit.created_at,
+            }
+            for visit, appointment_date, appointment_reason in visit_rows
+        ]
+
+        billing_rows = self.db.execute(
+            select(
+                Billing,
+                Appointment.appointment_date,
+                Appointment.reason,
+            )
+            .join(
+                Visit,
+                Billing.visit_id == Visit.id
+            )
+            .join(
+                Appointment,
+                Visit.appointment_id == Appointment.id
+            )
+            .where(Appointment.doctor_id == doctor_id)
+            .order_by(
+                Billing.created_at.desc(),
+                Billing.id.desc(),
+            )
+        ).all()
+
+        billings = [
+            {
+                "id": billing.id,
+                "visit_id": billing.visit_id,
+                "appointment_date": appointment_date,
+                "reason": appointment_reason,
+                "amount": billing.amount,
+                "status": billing.status,
+                "created_at": billing.created_at,
+                "paid_at": billing.paid_at,
+            }
+            for billing, appointment_date, appointment_reason in billing_rows
+        ]
+
+        return {
+            "doctor": doctor_data,
+            "statistics": {
+                "appointments_count": appointments_count,
+                "visits_count": visit_stats[0] or 0,
+                "last_visit_at": visit_stats[1],
+                "next_appointment": next_appointment,
+                "balance": balance,
+            },
+            "visits": visits,
+            "billings": billings,
+        }
 
     def get_by_id_for_update(
         self,
