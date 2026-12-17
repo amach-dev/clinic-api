@@ -172,6 +172,8 @@ class DoctorVisitHistory(BaseModel):
     id: int
     appointment_id: int
     appointment_date: date
+    patient_id: int
+    patient_name: str
     reason: str | None
     diagnosis: str
     notes: str | None
@@ -182,6 +184,8 @@ class DoctorBillingHistory(BaseModel):
     id: int
     visit_id: int
     appointment_date: date
+    patient_id: int
+    patient_name: str
     reason: str | None
     amount: Decimal
     status: BillingStatus

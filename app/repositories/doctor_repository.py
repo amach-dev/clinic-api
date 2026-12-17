@@ -9,6 +9,7 @@ from app.models.doctor_time_off import DoctorTimeOff
 from app.models.appointment import Appointment
 from app.models.billing import Billing
 from app.models.visit import Visit
+from app.models.patient import Patient
 from app.enums import AppointmentStatus, BillingStatus
 
 
@@ -135,10 +136,17 @@ class DoctorRepository:
                 Visit,
                 Appointment.appointment_date,
                 Appointment.reason,
+                Appointment.patient_id,
+                Patient.first_name,
+                Patient.last_name,
             )
             .join(
                 Appointment,
                 Visit.appointment_id == Appointment.id
+            )
+            .join(
+                Patient,
+                Appointment.patient_id == Patient.id
             )
             .where(Appointment.doctor_id == doctor_id)
             .order_by(
@@ -153,11 +161,13 @@ class DoctorRepository:
                 "appointment_id": visit.appointment_id,
                 "appointment_date": appointment_date,
                 "reason": appointment_reason,
+                "patient_id": patient_id,
+                "patient_name": f"{patient_first_name} {patient_last_name}".strip(),
                 "diagnosis": visit.diagnosis,
                 "notes": visit.notes,
                 "created_at": visit.created_at,
             }
-            for visit, appointment_date, appointment_reason in visit_rows
+            for visit, appointment_date, appointment_reason, patient_id, patient_first_name, patient_last_name in visit_rows
         ]
 
         billing_rows = self.db.execute(
@@ -165,6 +175,9 @@ class DoctorRepository:
                 Billing,
                 Appointment.appointment_date,
                 Appointment.reason,
+                Appointment.patient_id,
+                Patient.first_name,
+                Patient.last_name,
             )
             .join(
                 Visit,
@@ -173,6 +186,10 @@ class DoctorRepository:
             .join(
                 Appointment,
                 Visit.appointment_id == Appointment.id
+            )
+            .join(
+                Patient,
+                Appointment.patient_id == Patient.id
             )
             .where(Appointment.doctor_id == doctor_id)
             .order_by(
@@ -187,12 +204,14 @@ class DoctorRepository:
                 "visit_id": billing.visit_id,
                 "appointment_date": appointment_date,
                 "reason": appointment_reason,
+                "patient_id": patient_id,
+                "patient_name": f"{patient_first_name} {patient_last_name}".strip(),
                 "amount": billing.amount,
                 "status": billing.status,
                 "created_at": billing.created_at,
                 "paid_at": billing.paid_at,
             }
-            for billing, appointment_date, appointment_reason in billing_rows
+            for billing, appointment_date, appointment_reason, patient_id, patient_first_name, patient_last_name in billing_rows
         ]
 
         return {
