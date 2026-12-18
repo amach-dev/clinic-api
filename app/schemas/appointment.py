@@ -43,12 +43,13 @@ class AppointmentUpdate(BaseModel):
                 "At least one field must be provided"
             )
 
-        required_fields = {
+        non_nullable_fields = {
+            "doctor_id",
             "appointment_date",
             "appointment_time",
         }
 
-        for field in required_fields:
+        for field in non_nullable_fields:
             if (
                 field in self.model_fields_set
                 and getattr(self, field) is None
@@ -75,10 +76,10 @@ class AppointmentResponse(BaseModel):
 
     id: int
     patient_id: int
-    doctor_id: int | None
-    doctor: AppointmentDoctorInfo | None
-    doctor_name: str | None
-    doctor_specialization: str | None
+    doctor_id: int
+    doctor: AppointmentDoctorInfo
+    doctor_name: str
+    doctor_specialization: str
     appointment_date: date
     appointment_time: time
 

@@ -41,9 +41,9 @@ class Appointment(Base):
         index=True
     )
 
-    doctor_id: Mapped[int | None] = mapped_column(
+    doctor_id: Mapped[int] = mapped_column(
         ForeignKey("doctors.id", ondelete="RESTRICT"),
-        nullable=True,
+        nullable=False,
         index=True
     )
     appointment_time: Mapped[time] = mapped_column(
