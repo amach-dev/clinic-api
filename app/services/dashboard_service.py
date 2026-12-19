@@ -11,7 +11,12 @@ class DashboardService:
     def __init__(self, repository: DashboardRepository):
         self.repository = repository
 
-    def get_summary(self) -> DashboardSummaryResponse:
+    def get_summary(
+        self,
+        *,
+        include_payments: bool = True,
+        include_registered: bool = True,
+    ) -> DashboardSummaryResponse:
         appointments = self.repository.get_today_appointments()
 
         return DashboardSummaryResponse(
@@ -22,7 +27,6 @@ class DashboardService:
                     patient_id=appointment["patient_id"],
                     appointment_time=appointment["appointment_time"],
                     status=appointment["status"],
-                    reason=appointment["reason"],
                     first_name=appointment["first_name"],
                     last_name=appointment["last_name"],
                     doctor=(
@@ -41,6 +45,9 @@ class DashboardService:
             ],
             recent_activity=[
                 DashboardActivity.model_validate(activity)
-                for activity in self.repository.get_recent_activities()
+                for activity in self.repository.get_recent_activities(
+                    include_payments=include_payments,
+                    include_registered=include_registered,
+                )
             ],
         )

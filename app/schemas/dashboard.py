@@ -9,7 +9,7 @@ from app.enums import AppointmentStatus
 
 class DashboardStats(BaseModel):
     total_patients: int
-    today_appointments: int
+    upcoming_appointments: int
     new_patients_this_month: int
     completed_visits_this_month: int
 
@@ -25,7 +25,6 @@ class DashboardAppointment(BaseModel):
     patient_id: int
     appointment_time: time
     status: AppointmentStatus
-    reason: str | None
     first_name: str
     last_name: str
     doctor: DashboardDoctor | None = None

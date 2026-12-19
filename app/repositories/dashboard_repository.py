@@ -24,19 +24,15 @@ class DashboardRepository:
             .scalar_subquery()
             .label("total_patients")
         )
-        today_appointments = (
+        upcoming_appointments = (
             select(func.count(Appointment.id))
             .where(
                 Appointment.appointment_date == func.current_date(),
-                Appointment.status.not_in(
-                    (
-                        AppointmentStatus.CANCELLED,
-                        AppointmentStatus.COMPLETED,
-                    )
-                ),
+                Appointment.appointment_time >= func.current_time(),
+                Appointment.status == AppointmentStatus.SCHEDULED,
             )
             .scalar_subquery()
-            .label("today_appointments")
+            .label("upcoming_appointments")
         )
         new_patients_this_month = (
             select(func.count(Patient.id))
@@ -63,7 +59,7 @@ class DashboardRepository:
         row = self.db.execute(
             select(
                 total_patients,
-                today_appointments,
+                upcoming_appointments,
                 new_patients_this_month,
                 completed_visits_this_month,
             )
@@ -77,7 +73,6 @@ class DashboardRepository:
                 Appointment.patient_id,
                 Appointment.appointment_time,
                 Appointment.status,
-                Appointment.reason,
                 Patient.first_name,
                 Patient.last_name,
                 Doctor.id.label("doctor_id"),
@@ -89,19 +84,19 @@ class DashboardRepository:
             .where(
                 Appointment.appointment_date == func.current_date(),
                 Appointment.appointment_time >= func.current_time(),
-                Appointment.status.not_in(
-                    (
-                        AppointmentStatus.CANCELLED,
-                        AppointmentStatus.COMPLETED,
-                    )
-                ),
+                Appointment.status == AppointmentStatus.SCHEDULED,
             )
             .order_by(Appointment.appointment_time.asc(), Appointment.id.asc())
             .limit(5)
         ).mappings().all()
         return [dict(row) for row in rows]
 
-    def get_recent_activities(self) -> list[dict[str, Any]]:
+    def get_recent_activities(
+        self,
+        *,
+        include_payments: bool = True,
+        include_registered: bool = True,
+    ) -> list[dict[str, Any]]:
         visit_rows = self.db.execute(
             select(
                 Appointment.completed_at.label("date"),
@@ -119,33 +114,41 @@ class DashboardRepository:
             .limit(3)
         ).mappings().all()
 
-        payment_rows = self.db.execute(
-            select(
-                Billing.paid_at.label("date"),
-                Patient.first_name,
-                Patient.last_name,
-                Billing.amount,
-            )
-            .join(Visit, Visit.id == Billing.visit_id)
-            .join(Appointment, Appointment.id == Visit.appointment_id)
-            .join(Patient, Patient.id == Appointment.patient_id)
-            .where(
-                Billing.status == BillingStatus.PAID,
-                Billing.paid_at.is_not(None),
-            )
-            .order_by(Billing.paid_at.desc())
-            .limit(3)
-        ).mappings().all()
+        payment_rows = (
+            self.db.execute(
+                select(
+                    Billing.paid_at.label("date"),
+                    Patient.first_name,
+                    Patient.last_name,
+                    Billing.amount,
+                )
+                .join(Visit, Visit.id == Billing.visit_id)
+                .join(Appointment, Appointment.id == Visit.appointment_id)
+                .join(Patient, Patient.id == Appointment.patient_id)
+                .where(
+                    Billing.status == BillingStatus.PAID,
+                    Billing.paid_at.is_not(None),
+                )
+                .order_by(Billing.paid_at.desc())
+                .limit(3)
+            ).mappings().all()
+            if include_payments
+            else []
+        )
 
-        registered_rows = self.db.execute(
-            select(
-                Patient.created_at.label("date"),
-                Patient.first_name,
-                Patient.last_name,
-            )
-            .order_by(Patient.created_at.desc())
-            .limit(2)
-        ).mappings().all()
+        registered_rows = (
+            self.db.execute(
+                select(
+                    Patient.created_at.label("date"),
+                    Patient.first_name,
+                    Patient.last_name,
+                )
+                .order_by(Patient.created_at.desc())
+                .limit(2)
+            ).mappings().all()
+            if include_registered
+            else []
+        )
 
         activities = [
             {"type": "visit", **dict(row)} for row in visit_rows
