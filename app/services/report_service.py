@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from app.repositories.report_repository import ReportRepository
@@ -8,6 +8,7 @@ from app.schemas.report import (
     DailyRevenue,
     DoctorPerformance,
     FinancialSummary,
+    PatientAnalysisReport,
     PeriodAppointments,
     ReportSummaryResponse,
     RevenueReport,
@@ -38,6 +39,15 @@ class ReportService:
             previous_start,
             current_start,
             current_end,
+        )
+        patient_analysis_as_of = min(
+            end_date - timedelta(days=1),
+            datetime.now().date(),
+        )
+        patient_analysis_data = self.repository.get_patient_analysis(
+            current_start,
+            current_end,
+            patient_analysis_as_of,
         )
         appointment_data = self.repository.get_appointment_summary(
             previous_start_date,
@@ -91,6 +101,7 @@ class ReportService:
                 current_patients,
                 previous_patients,
             ),
+            patient_analysis=PatientAnalysisReport(**patient_analysis_data),
             appointments=AppointmentsReport(
                 current=self._period_appointments(appointment_data, "current"),
                 previous=self._period_appointments(

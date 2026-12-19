@@ -1,10 +1,11 @@
+from calendar import monthrange
 from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import and_, case, extract, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.enums import AppointmentStatus, BillingStatus
+from app.enums import AppointmentStatus, BillingStatus, Gender
 from app.models.appointment import Appointment
 from app.models.billing import Billing
 from app.models.doctor import Doctor
@@ -41,6 +42,93 @@ class ReportRepository:
             )
         ).one()
         return row.current_count, row.previous_count
+
+    @staticmethod
+    def _years_before(value: date, years: int) -> date:
+        target_year = value.year - years
+        target_day = min(
+            value.day,
+            monthrange(target_year, value.month)[1],
+        )
+        return date(target_year, value.month, target_day)
+
+    def get_patient_analysis(
+        self,
+        current_start: datetime,
+        current_end: datetime,
+        as_of_date: date,
+    ) -> dict[str, int | list[dict[str, int | str]]]:
+        """Summarize new registrations and age at the report cutoff."""
+        created_in_period = and_(
+            Patient.created_at >= current_start,
+            Patient.created_at < current_end,
+        )
+        valid_birth_date = Patient.birth_date <= as_of_date
+
+        cutoff_18 = self._years_before(as_of_date, 18)
+        cutoff_30 = self._years_before(as_of_date, 30)
+        cutoff_45 = self._years_before(as_of_date, 45)
+        cutoff_60 = self._years_before(as_of_date, 60)
+
+        age_conditions = {
+            "0_17": and_(
+                valid_birth_date,
+                Patient.birth_date > cutoff_18,
+            ),
+            "18_29": and_(
+                valid_birth_date,
+                Patient.birth_date <= cutoff_18,
+                Patient.birth_date > cutoff_30,
+            ),
+            "30_44": and_(
+                valid_birth_date,
+                Patient.birth_date <= cutoff_30,
+                Patient.birth_date > cutoff_45,
+            ),
+            "45_59": and_(
+                valid_birth_date,
+                Patient.birth_date <= cutoff_45,
+                Patient.birth_date > cutoff_60,
+            ),
+            "60_plus": and_(
+                valid_birth_date,
+                Patient.birth_date <= cutoff_60,
+            ),
+        }
+
+        columns = [
+            func.count(
+                case((created_in_period, Patient.id))
+            ).label("total"),
+            func.count(
+                case((and_(created_in_period, Patient.gender == Gender.MALE), Patient.id))
+            ).label("male_count"),
+            func.count(
+                case((and_(created_in_period, Patient.gender == Gender.FEMALE), Patient.id))
+            ).label("female_count"),
+        ]
+        columns.extend(
+            func.count(
+                case((and_(created_in_period, condition), Patient.id))
+            ).label(f"age_{age_group}")
+            for age_group, condition in age_conditions.items()
+        )
+
+        row = self.db.execute(select(*columns)).one()
+        values = dict(row._mapping)
+
+        return {
+            "total": int(values["total"] or 0),
+            "male_count": int(values["male_count"] or 0),
+            "female_count": int(values["female_count"] or 0),
+            "age_groups": [
+                {
+                    "age_group": age_group,
+                    "count": int(values[f"age_{age_group}"] or 0),
+                }
+                for age_group in age_conditions
+            ],
+        }
 
     def get_appointment_summary(
         self,

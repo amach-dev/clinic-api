@@ -15,6 +15,18 @@ class CountComparison(BaseModel):
     change_status: ChangeStatus
 
 
+class PatientAgeGroup(BaseModel):
+    age_group: Literal["0_17", "18_29", "30_44", "45_59", "60_plus"]
+    count: int
+
+
+class PatientAnalysisReport(BaseModel):
+    total: int
+    male_count: int
+    female_count: int
+    age_groups: list[PatientAgeGroup]
+
+
 class PeriodAppointments(BaseModel):
     total: int
     scheduled: int
@@ -69,6 +81,7 @@ class ReportSummaryResponse(BaseModel):
     previous_start_date: date
     previous_end_date: date
     patients: CountComparison
+    patient_analysis: PatientAnalysisReport
     appointments: AppointmentsReport
     visits: CountComparison
     doctor_performance: list[DoctorPerformance]
