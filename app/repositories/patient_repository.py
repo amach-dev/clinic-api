@@ -4,7 +4,6 @@ from sqlalchemy import (
     select,
     func,
     or_,
-    and_,
     Numeric,
     literal,
 )
@@ -14,6 +13,7 @@ from app.models.patient import Patient
 from app.models.appointment import Appointment
 from app.models.visit import Visit
 from app.models.billing import Billing
+from app.models.doctor import Doctor
 
 
 from app.schemas.patient import PatientCreate, PatientUpdate
@@ -232,7 +232,13 @@ class PatientRepository:
         ]
 
 
-    def get_profile(self, patient_id: int) -> dict | None:
+    def get_profile(
+        self,
+        patient_id: int,
+        *,
+        include_appointments: bool = True,
+        include_billing: bool = True,
+    ) -> dict | None:
 
         patient = self.get_by_id(patient_id)
 
@@ -241,93 +247,69 @@ class PatientRepository:
 
         now = datetime.now()
 
-        # 1. Appointments count
-        appointments_count = self.db.scalar(
-            select(func.count(Appointment.id)).where(
+        # Appointment aggregates and today's upcoming appointment are
+        # only queried when the caller has appointments.view.
+        appointments_count = None
+        next_appointment = None
+
+        if include_appointments:
+            appointments_count = self.db.scalar(
+                select(func.count(Appointment.id)).where(
+                    Appointment.patient_id == patient_id
+                )
+            ) or 0
+
+            next_appointment = self.db.scalar(
+                select(Appointment)
+                .where(
+                    Appointment.patient_id == patient_id,
+                    Appointment.appointment_date == now.date(),
+                    Appointment.appointment_time >= now.time().replace(
+                        microsecond=0
+                    ),
+                    Appointment.status == AppointmentStatus.SCHEDULED,
+                )
+                .order_by(
+                    Appointment.appointment_time.asc(),
+                    Appointment.id.asc(),
+                )
+                .limit(1)
+            )
+
+        # Medical visits remain visible to every user who can view the
+        # patient profile. Last-visit date and visit notes are not returned.
+        visits_count = self.db.scalar(
+            select(func.count(Visit.id))
+            .join(
+                Appointment,
+                Visit.appointment_id == Appointment.id
+            )
+            .where(
                 Appointment.patient_id == patient_id
             )
         ) or 0
 
-        # 2. Visits count and last visit date
-        visit_stats = self.db.execute(
-            select(
-                func.count(Visit.id),
-                func.max(Visit.created_at),
-            )
-            .join(
-                Appointment,
-                Visit.appointment_id == Appointment.id
-            )
-            .where(
-                Appointment.patient_id == patient_id
-            )
-        ).one()
-
-        visits_count = visit_stats[0] or 0
-        last_visit_at = visit_stats[1]
-
-        # 3. Next scheduled appointment
-        next_appointment = self.db.scalar(
-            select(Appointment)
-            .where(
-                Appointment.patient_id == patient_id,
-                Appointment.status == AppointmentStatus.SCHEDULED,
-                or_(
-                    Appointment.appointment_date > now.date(),
-                    and_(
-                        Appointment.appointment_date == now.date(),
-                        Appointment.appointment_time >= now.time().replace(
-                            microsecond=0
-                        ),
-                    ),
-                ),
-            )
-            .order_by(
-                Appointment.appointment_date.asc(),
-                Appointment.appointment_time.asc(),
-            )
-            .limit(1)
-        )
-
-        # 4. Outstanding balance
-        balance = self.db.scalar(
-            select(
-                func.coalesce(
-                    func.sum(Billing.amount),
-                    Decimal("0.00"),
-                )
-            )
-            .select_from(Billing)
-            .join(
-                Visit,
-                Billing.visit_id == Visit.id
-            )
-            .join(
-                Appointment,
-                Visit.appointment_id == Appointment.id
-            )
-            .where(
-                Appointment.patient_id == patient_id,
-                Billing.status == BillingStatus.UNPAID,
-            )
-        ) or Decimal("0.00")
-
-        # 5. Visits history with appointment information
         visit_rows = self.db.execute(
             select(
                 Visit,
                 Appointment.appointment_date,
                 Appointment.reason,
+                Doctor.full_name.label("doctor_name"),
             )
             .join(
                 Appointment,
                 Visit.appointment_id == Appointment.id
             )
+            .outerjoin(
+                Doctor,
+                Doctor.id == Appointment.doctor_id,
+            )
             .where(
                 Appointment.patient_id == patient_id
             )
             .order_by(
-                Visit.created_at.desc(),
+                Appointment.appointment_date.desc(),
+                Appointment.appointment_time.desc(),
                 Visit.id.desc(),
             )
         ).all()
@@ -338,62 +320,102 @@ class PatientRepository:
                 "appointment_id": visit.appointment_id,
                 "appointment_date": appointment_date,
                 "reason": appointment_reason,
+                "doctor_name": doctor_name,
                 "diagnosis": visit.diagnosis,
-                "notes": visit.notes,
                 "created_at": visit.created_at,
             }
-            for visit, appointment_date, appointment_reason in visit_rows
+            for (
+                visit,
+                appointment_date,
+                appointment_reason,
+                doctor_name,
+            ) in visit_rows
         ]
 
-        # 6. Billings history with appointment information
-        billing_rows = self.db.execute(
-            select(
-                Billing,
-                Appointment.appointment_date,
-                Appointment.reason,
-            )
-            .join(
-                Visit,
-                Billing.visit_id == Visit.id
-            )
-            .join(
-                Appointment,
-                Visit.appointment_id == Appointment.id
-            )
-            .where(
-                Appointment.patient_id == patient_id
-            )
-            .order_by(
-                Billing.created_at.desc(),
-                Billing.id.desc(),
-            )
-        ).all()
+        # Billing records and outstanding balance are only queried when
+        # the caller has billing.view.
+        balance = None
+        billings = []
 
-        billings = [
-            {
-                "id": billing.id,
-                "visit_id": billing.visit_id,
-                "appointment_date": appointment_date,
-                "reason": appointment_reason,
-                "amount": billing.amount,
-                "status": billing.status,
-                "created_at": billing.created_at,
-                "paid_at": billing.paid_at,
-            }
-            for billing, appointment_date, appointment_reason in billing_rows
-        ]
+        if include_billing:
+            balance = self.db.scalar(
+                select(
+                    func.coalesce(
+                        func.sum(Billing.amount),
+                        Decimal("0.00"),
+                    )
+                )
+                .select_from(Billing)
+                .join(
+                    Visit,
+                    Billing.visit_id == Visit.id
+                )
+                .join(
+                    Appointment,
+                    Visit.appointment_id == Appointment.id
+                )
+                .where(
+                    Appointment.patient_id == patient_id,
+                    Billing.status == BillingStatus.UNPAID,
+                )
+            ) or Decimal("0.00")
+
+            billing_rows = self.db.execute(
+                select(
+                    Billing,
+                    Appointment.appointment_date,
+                    Appointment.reason,
+                    Doctor.full_name.label("doctor_name"),
+                )
+                .join(
+                    Visit,
+                    Billing.visit_id == Visit.id
+                )
+                .join(
+                    Appointment,
+                    Visit.appointment_id == Appointment.id
+                )
+                .outerjoin(
+                    Doctor,
+                    Doctor.id == Appointment.doctor_id,
+                )
+                .where(
+                    Appointment.patient_id == patient_id
+                )
+                .order_by(
+                    Billing.created_at.desc(),
+                    Billing.id.desc(),
+                )
+            ).all()
+
+            billings = [
+                {
+                    "id": billing.id,
+                    "visit_id": billing.visit_id,
+                    "appointment_date": appointment_date,
+                    "reason": appointment_reason,
+                    "doctor_name": doctor_name,
+                    "amount": billing.amount,
+                    "status": billing.status,
+                    "created_at": billing.created_at,
+                    "paid_at": billing.paid_at,
+                }
+                for (
+                    billing,
+                    appointment_date,
+                    appointment_reason,
+                    doctor_name,
+                ) in billing_rows
+            ]
 
         return {
             "patient": patient,
-
             "statistics": {
                 "appointments_count": appointments_count,
                 "visits_count": visits_count,
-                "last_visit_at": last_visit_at,
                 "next_appointment": next_appointment,
                 "balance": balance,
             },
-
             "visits": visits,
             "billings": billings,
         }

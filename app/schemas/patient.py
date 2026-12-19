@@ -3,7 +3,7 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
-from app.enums import Gender, AppointmentStatus, BillingStatus
+from app.enums import Gender, BillingStatus
 
 class PatientCreate(BaseModel):
 
@@ -120,23 +120,16 @@ class PatientOptionResponse(BaseModel):
 
 class PatientNextAppointment(BaseModel):
 
-    id: int
-    appointment_date: date
     appointment_time: time
-    status: AppointmentStatus
     model_config = ConfigDict(from_attributes=True)
 
 
 class PatientStatistics(BaseModel):
 
-    appointments_count: int
+    appointments_count: int | None = None
     visits_count: int
-
-    last_visit_at: datetime | None
-
     next_appointment: PatientNextAppointment | None
-
-    balance: Decimal
+    balance: Decimal | None = None
 
 
 class PatientVisitHistory(BaseModel):
@@ -145,9 +138,9 @@ class PatientVisitHistory(BaseModel):
     appointment_id: int
     appointment_date: date
     reason: str | None
+    doctor_name: str | None = None
 
     diagnosis: str
-    notes: str | None
     created_at: datetime
 
 
@@ -157,6 +150,7 @@ class PatientBillingHistory(BaseModel):
     visit_id: int
     appointment_date: date
     reason: str | None
+    doctor_name: str | None = None
 
     amount: Decimal
     status: BillingStatus

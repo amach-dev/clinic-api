@@ -21,11 +21,14 @@ from app.schemas.patient import (
     PatientProfileResponse,
 )
 from app.services.patient_service import PatientService
+from app.services.permission_service import PermissionService
+from app.models.user import User
 from app.dependencies import (
     get_patient_service,
     get_pagination,
     require_permission,
     get_current_user,
+    get_permission_service,
 )
 
 
@@ -114,12 +117,32 @@ def get_patient_options(
 )
 def get_patient_profile(
     patient_id: int,
+    current_user: Annotated[User, Depends(get_current_user)],
+    permission_service: Annotated[
+        PermissionService,
+        Depends(get_permission_service),
+    ],
     service: Annotated[
         PatientService,
         Depends(get_patient_service)
     ],
 ):
-    profile = service.get_patient_profile(patient_id)
+    can_view_appointments = permission_service.has_permission(
+        user_id=current_user.id,
+        role_id=current_user.role_id,
+        permission_key=PermissionKey.APPOINTMENTS_VIEW.value,
+    )
+    can_view_billing = permission_service.has_permission(
+        user_id=current_user.id,
+        role_id=current_user.role_id,
+        permission_key=PermissionKey.BILLING_VIEW.value,
+    )
+
+    profile = service.get_patient_profile(
+        patient_id,
+        include_appointments=can_view_appointments,
+        include_billing=can_view_billing,
+    )
 
     if profile is None:
         raise HTTPException(

@@ -77,5 +77,15 @@ class PatientService:
             limit=limit,
         )
 
-    def get_patient_profile(self, patient_id: int):
-        return self.repository.get_profile(patient_id)
+    def get_patient_profile(
+        self,
+        patient_id: int,
+        *,
+        include_appointments: bool = True,
+        include_billing: bool = True,
+    ):
+        return self.repository.get_profile(
+            patient_id,
+            include_appointments=include_appointments,
+            include_billing=include_billing,
+        )
