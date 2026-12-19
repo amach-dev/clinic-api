@@ -17,7 +17,6 @@ from app.schemas.billing import (
     BillingResponse,
     BillingUpdate,
     BillingListResponse,
-    BillingSummaryResponse,
 )
 
 from app.services.billing_service import BillingService
@@ -61,7 +60,7 @@ def get_billings(
             detail="date_from must be on or before date_to"
         )
 
-    items, total_count, total_unpaid = service.get_billings(
+    items, total_count = service.get_billings(
         search=search,
         status=status_filter,
         date_from=date_from,
@@ -74,41 +73,7 @@ def get_billings(
         "total_count": total_count,
         "page": pagination["page"],
         "limit": pagination["limit"],
-        "total_unpaid": total_unpaid,
     }
-
-
-@router.get(
-    "/summary",
-    response_model=BillingSummaryResponse,
-    dependencies=[
-        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
-    ]
-)
-def get_billing_summary(
-    service: Annotated[BillingService, Depends(get_billing_service)],
-    date_from: date | None = None,
-    date_to: date | None = None,
-):
-    if date_from is not None and date_to is not None and date_from > date_to:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="date_from must be on or before date_to"
-        )
-
-    return service.get_summary(date_from, date_to)
-
-
-@router.get(
-    "/unpaid/count",
-    dependencies=[
-        Depends(require_permission(PermissionKey.BILLING_VIEW.value))
-    ]
-)
-def get_unpaid_billing_count(
-    service: Annotated[BillingService, Depends(get_billing_service)]
-):
-    return {"count": service.get_unpaid_count()}
 
 
 @router.get(
@@ -186,6 +151,12 @@ def update_billing(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Billing not found"
+        )
+
+    if billing is False:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Paid billing records cannot be modified"
         )
 
     background_tasks.add_task(

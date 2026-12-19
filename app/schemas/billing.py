@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -11,7 +11,7 @@ class BillingCreate(BaseModel):
     visit_id: int = Field(gt=0)
 
     amount: Decimal = Field(
-        gt=0,
+        ge=0,
         max_digits=12,
         decimal_places=2
     )
@@ -20,7 +20,7 @@ class BillingCreate(BaseModel):
 class BillingUpdate(BaseModel):
 
     amount: Decimal = Field(
-        gt=0,
+        ge=0,
         max_digits=12,
         decimal_places=2
     )
@@ -53,8 +53,8 @@ class BillingListItem(BillingResponse):
     first_name: str
     last_name: str
     appointment_id: int
-    appointment_date: date
-    reason: str | None
+    doctor_name: str | None = None
+    visit_created_at: datetime
 
 
 class BillingListResponse(BaseModel):
@@ -63,14 +63,3 @@ class BillingListResponse(BaseModel):
     total_count: int
     page: int
     limit: int
-    total_unpaid: int
-
-
-class BillingSummaryResponse(BaseModel):
-
-    total_count: int
-    total_amount: Decimal
-    paid_count: int
-    paid_amount: Decimal
-    unpaid_count: int
-    unpaid_amount: Decimal

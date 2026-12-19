@@ -1,12 +1,12 @@
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import case, select, update, func
+from sqlalchemy import select, update, func
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.models.appointment import Appointment
 from app.models.billing import Billing
+from app.models.doctor import Doctor
 from app.models.patient import Patient
 from app.models.visit import Visit
 from app.schemas.billing import BillingCreate, BillingUpdate
@@ -47,7 +47,7 @@ class BillingRepository:
         date_to: date | None,
         page: int,
         limit: int
-    ) -> tuple[list[dict[str, object]], int, int]:
+    ) -> tuple[list[dict[str, object]], int]:
 
         filters = self._date_filters(date_from, date_to)
 
@@ -72,12 +72,6 @@ class BillingRepository:
         for model, condition in joins:
             count_statement = count_statement.join(model, condition)
 
-        total_unpaid_statement = count_statement.where(
-            *filters,
-            Billing.status == BillingStatus.UNPAID
-        )
-        total_unpaid = self.db.scalar(total_unpaid_statement) or 0
-
         if status != "all":
             filters.append(Billing.status == BillingStatus(status))
 
@@ -91,14 +85,15 @@ class BillingRepository:
                 Patient.first_name,
                 Patient.last_name,
                 Appointment.id.label("appointment_id"),
-                Appointment.appointment_date,
-                Appointment.reason,
+                Doctor.full_name.label("doctor_name"),
+                Visit.created_at.label("visit_created_at"),
             )
             .join(Visit, Visit.id == Billing.visit_id)
             .join(Appointment, Appointment.id == Visit.appointment_id)
             .join(Patient, Patient.id == Appointment.patient_id)
+            .outerjoin(Doctor, Doctor.id == Appointment.doctor_id)
             .where(*filters)
-            .order_by(Billing.id.desc())
+            .order_by(Visit.created_at.desc(), Billing.id.desc())
             .offset((page - 1) * limit)
             .limit(limit)
         )
@@ -117,8 +112,8 @@ class BillingRepository:
                 "first_name": first_name,
                 "last_name": last_name,
                 "appointment_id": appointment_id,
-                "appointment_date": appointment_date,
-                "reason": reason,
+                "doctor_name": doctor_name,
+                "visit_created_at": visit_created_at,
             }
             for (
                 billing,
@@ -126,74 +121,12 @@ class BillingRepository:
                 first_name,
                 last_name,
                 appointment_id,
-                appointment_date,
-                reason,
+                doctor_name,
+                visit_created_at,
             ) in rows
         ]
 
-        return items, total_count, total_unpaid
-
-    def get_summary(
-        self,
-        date_from: date | None,
-        date_to: date | None
-    ) -> dict[str, int | Decimal]:
-
-        statement = (
-            select(
-                func.count(Billing.id).label("total_count"),
-                func.coalesce(func.sum(Billing.amount), 0).label(
-                    "total_amount"
-                ),
-                func.count(
-                    case(
-                        (Billing.status == BillingStatus.PAID, Billing.id)
-                    )
-                ).label("paid_count"),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                Billing.status == BillingStatus.PAID,
-                                Billing.amount
-                            ),
-                            else_=0
-                        )
-                    ),
-                    0
-                ).label("paid_amount"),
-                func.count(
-                    case(
-                        (Billing.status == BillingStatus.UNPAID, Billing.id)
-                    )
-                ).label("unpaid_count"),
-                func.coalesce(
-                    func.sum(
-                        case(
-                            (
-                                Billing.status == BillingStatus.UNPAID,
-                                Billing.amount
-                            ),
-                            else_=0
-                        )
-                    ),
-                    0
-                ).label("unpaid_amount"),
-            )
-            .join(Visit, Visit.id == Billing.visit_id)
-            .join(Appointment, Appointment.id == Visit.appointment_id)
-            .where(*self._date_filters(date_from, date_to))
-        )
-
-        result = self.db.execute(statement).one()
-        return dict(result._mapping)
-
-    def get_unpaid_count(self) -> int:
-
-        statement = select(func.count(Billing.id)).where(
-            Billing.status == BillingStatus.UNPAID
-        )
-        return self.db.scalar(statement) or 0
+        return items, total_count
 
     @staticmethod
     def _date_filters(
@@ -203,27 +136,41 @@ class BillingRepository:
 
         filters = []
         if date_from is not None:
-            filters.append(Appointment.appointment_date >= date_from)
+            filters.append(
+                Visit.created_at >= datetime.combine(date_from, time.min)
+            )
         if date_to is not None:
-            filters.append(Appointment.appointment_date <= date_to)
+            filters.append(
+                Visit.created_at < datetime.combine(
+                    date_to + timedelta(days=1),
+                    time.min,
+                )
+            )
         return filters
 
     def update(
         self,
         billing_id: int,
         billing_data: BillingUpdate
-    ) -> Billing | None:
+    ) -> Billing | None | bool:
 
-        billing = self.get_by_id(billing_id)
-
-        if billing is None:
-            return None
-
-        update_data = billing_data.model_dump(
-            exclude_unset=True
-        )
+        update_data = billing_data.model_dump(exclude_unset=True)
 
         try:
+            billing = self.db.scalar(
+                select(Billing)
+                .where(Billing.id == billing_id)
+                .with_for_update()
+            )
+
+            if billing is None:
+                self.db.rollback()
+                return None
+
+            if billing.status != BillingStatus.UNPAID:
+                self.db.rollback()
+                return False
+
             for field, value in update_data.items():
                 setattr(billing, field, value)
 
