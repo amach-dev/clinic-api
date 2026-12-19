@@ -30,10 +30,15 @@ class AppointmentsReport(BaseModel):
     change_status: ChangeStatus
 
 
-class ClinicalActivityReport(BaseModel):
-    visits: CountComparison
-    prescriptions_created: int
-    lab_orders_created: int
+class DoctorPerformance(BaseModel):
+    doctor_id: int
+    doctor_name: str
+    total_appointments: int
+    scheduled: int
+    completed: int
+    cancelled: int
+    no_show: int
+    completion_rate: Decimal | None
 
 
 class DailyRevenue(BaseModel):
@@ -50,12 +55,12 @@ class RevenueReport(BaseModel):
 
 
 class FinancialSummary(BaseModel):
-    total_invoices: int
-    total_amount: Decimal
-    paid_count: int
-    paid_amount: Decimal
-    unpaid_count: int
-    unpaid_amount: Decimal
+    invoices_created_count: int
+    invoices_created_amount: Decimal
+    collected_count: int
+    collected_amount: Decimal
+    outstanding_count: int
+    outstanding_amount: Decimal
 
 
 class ReportSummaryResponse(BaseModel):
@@ -65,6 +70,7 @@ class ReportSummaryResponse(BaseModel):
     previous_end_date: date
     patients: CountComparison
     appointments: AppointmentsReport
-    clinical_activity: ClinicalActivityReport
+    visits: CountComparison
+    doctor_performance: list[DoctorPerformance]
     revenue: RevenueReport
     financial_summary: FinancialSummary

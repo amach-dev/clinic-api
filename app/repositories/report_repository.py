@@ -1,15 +1,14 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import and_, case, extract, func, select, or_
+from sqlalchemy import and_, case, extract, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.enums import AppointmentStatus, BillingStatus
 from app.models.appointment import Appointment
 from app.models.billing import Billing
-from app.models.lab_order import LabOrder
+from app.models.doctor import Doctor
 from app.models.patient import Patient
-from app.models.prescription import Prescription
 from app.models.visit import Visit
 
 
@@ -93,12 +92,12 @@ class ReportRepository:
         row = self.db.execute(select(*columns)).one()
         return dict(row._mapping)
 
-    def get_clinical_activity(
+    def get_visit_counts(
         self,
         previous_start: datetime,
         current_start: datetime,
         current_end: datetime,
-    ) -> dict[str, int]:
+    ) -> tuple[int, int]:
         current_visits = (
             select(func.count(Visit.id))
             .where(
@@ -106,7 +105,6 @@ class ReportRepository:
                 Visit.created_at < current_end,
             )
             .scalar_subquery()
-            .label("current_visits")
         )
         previous_visits = (
             select(func.count(Visit.id))
@@ -115,35 +113,57 @@ class ReportRepository:
                 Visit.created_at < current_start,
             )
             .scalar_subquery()
-            .label("previous_visits")
-        )
-        prescriptions_created = (
-            select(func.count(Prescription.id))
-            .where(
-                Prescription.created_at >= current_start,
-                Prescription.created_at < current_end,
-            )
-            .scalar_subquery()
-            .label("prescriptions_created")
-        )
-        lab_orders_created = (
-            select(func.count(LabOrder.id))
-            .where(
-                LabOrder.created_at >= current_start,
-                LabOrder.created_at < current_end,
-            )
-            .scalar_subquery()
-            .label("lab_orders_created")
         )
         row = self.db.execute(
             select(
-                current_visits,
-                previous_visits,
-                prescriptions_created,
-                lab_orders_created,
+                current_visits.label("current_count"),
+                previous_visits.label("previous_count"),
             )
         ).one()
-        return dict(row._mapping)
+        return row.current_count, row.previous_count
+
+    def get_doctor_performance(
+        self,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict[str, int | str]]:
+        status_columns = {
+            "scheduled": AppointmentStatus.SCHEDULED,
+            "completed": AppointmentStatus.COMPLETED,
+            "cancelled": AppointmentStatus.CANCELLED,
+            "no_show": AppointmentStatus.NO_SHOW,
+        }
+        count_columns = {
+            name: func.count(
+                case((Appointment.status == status, Appointment.id))
+            ).label(name)
+            for name, status in status_columns.items()
+        }
+        total_appointments = func.count(Appointment.id).label(
+            "total_appointments"
+        )
+
+        rows = self.db.execute(
+            select(
+                Doctor.id.label("doctor_id"),
+                Doctor.full_name.label("doctor_name"),
+                total_appointments,
+                *count_columns.values(),
+            )
+            .join(Doctor, Appointment.doctor_id == Doctor.id)
+            .where(
+                Appointment.appointment_date >= start_date,
+                Appointment.appointment_date < end_date,
+            )
+            .group_by(Doctor.id, Doctor.full_name)
+            .order_by(
+                count_columns["completed"].desc(),
+                total_appointments.desc(),
+                Doctor.full_name.asc(),
+            )
+        ).all()
+
+        return [dict(row._mapping) for row in rows]
 
     def get_daily_revenue(
         self,
@@ -178,72 +198,55 @@ class ReportRepository:
         self,
         current_start: datetime,
         current_end: datetime,
+        outstanding_as_of: datetime,
     ) -> dict[str, int | Decimal]:
-
-        # Paid invoices: use payment date
-        paid_period = and_(
+        invoices_created = and_(
+            Billing.created_at >= current_start,
+            Billing.created_at < current_end,
+        )
+        collected = and_(
             Billing.status == BillingStatus.PAID,
             Billing.paid_at.is_not(None),
             Billing.paid_at >= current_start,
             Billing.paid_at < current_end,
         )
-
-        # Unpaid invoices: use creation date
-        unpaid_period = and_(
-            Billing.status == BillingStatus.UNPAID,
-            Billing.created_at >= current_start,
-            Billing.created_at < current_end,
-        )
-
-        # Include each invoice according to its activity in this period
-        period_invoices = or_(
-            paid_period,
-            unpaid_period,
+        outstanding = and_(
+            Billing.created_at < outstanding_as_of,
+            or_(
+                Billing.paid_at.is_(None),
+                Billing.paid_at >= outstanding_as_of,
+            ),
         )
 
         row = self.db.execute(
             select(
                 func.count(
-                    case((period_invoices, Billing.id))
-                ).label("total_invoices"),
-
+                    case((invoices_created, Billing.id))
+                ).label("invoices_created_count"),
                 func.coalesce(
                     func.sum(
-                        case(
-                            (period_invoices, Billing.amount),
-                            else_=0,
-                        )
+                        case((invoices_created, Billing.amount), else_=0)
                     ),
                     0,
-                ).label("total_amount"),
-
+                ).label("invoices_created_amount"),
                 func.count(
-                    case((paid_period, Billing.id))
-                ).label("paid_count"),
-
+                    case((collected, Billing.id))
+                ).label("collected_count"),
                 func.coalesce(
                     func.sum(
-                        case(
-                            (paid_period, Billing.amount),
-                            else_=0,
-                        )
+                        case((collected, Billing.amount), else_=0)
                     ),
                     0,
-                ).label("paid_amount"),
-
+                ).label("collected_amount"),
                 func.count(
-                    case((unpaid_period, Billing.id))
-                ).label("unpaid_count"),
-
+                    case((outstanding, Billing.id))
+                ).label("outstanding_count"),
                 func.coalesce(
                     func.sum(
-                        case(
-                            (unpaid_period, Billing.amount),
-                            else_=0,
-                        )
+                        case((outstanding, Billing.amount), else_=0)
                     ),
                     0,
-                ).label("unpaid_amount"),
+                ).label("outstanding_amount"),
             )
         ).one()
 

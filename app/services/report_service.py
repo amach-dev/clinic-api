@@ -4,14 +4,15 @@ from decimal import Decimal
 from app.repositories.report_repository import ReportRepository
 from app.schemas.report import (
     AppointmentsReport,
-    ClinicalActivityReport,
     CountComparison,
     DailyRevenue,
+    DoctorPerformance,
     FinancialSummary,
     PeriodAppointments,
     ReportSummaryResponse,
     RevenueReport,
 )
+
 
 class ReportService:
     def __init__(self, repository: ReportRepository):
@@ -43,18 +44,24 @@ class ReportService:
             start_date,
             end_date,
         )
-        clinical_data = self.repository.get_clinical_activity(
+        current_visits, previous_visits = self.repository.get_visit_counts(
             previous_start,
             current_start,
             current_end,
+        )
+        doctor_rows = self.repository.get_doctor_performance(
+            start_date,
+            end_date,
         )
         daily_revenue_rows = self.repository.get_daily_revenue(
             previous_start,
             current_end,
         )
+        financial_as_of = min(current_end, datetime.now())
         financial_data = self.repository.get_financial_summary(
             current_start,
             current_end,
+            financial_as_of,
         )
 
         previous_revenue = sum(
@@ -99,14 +106,11 @@ class ReportService:
                     appointment_data["previous_total"],
                 ),
             ),
-            clinical_activity=ClinicalActivityReport(
-                visits=self._count_comparison(
-                    clinical_data["current_visits"],
-                    clinical_data["previous_visits"],
-                ),
-                prescriptions_created=clinical_data["prescriptions_created"],
-                lab_orders_created=clinical_data["lab_orders_created"],
+            visits=self._count_comparison(
+                current_visits,
+                previous_visits,
             ),
+            doctor_performance=self._doctor_performance(doctor_rows),
             revenue=RevenueReport(
                 current_amount=current_revenue,
                 previous_amount=previous_revenue,
@@ -148,6 +152,43 @@ class ReportService:
             cancelled=data[f"{period}_cancelled"],
             no_show=data[f"{period}_no_show"],
         )
+
+    @classmethod
+    def _doctor_performance(
+        cls,
+        rows: list[dict[str, int | str]],
+    ) -> list[DoctorPerformance]:
+        performance = []
+
+        for row in rows:
+            completed = int(row["completed"])
+            finalized = (
+                completed
+                + int(row["cancelled"])
+                + int(row["no_show"])
+            )
+            completion_rate = (
+                (Decimal(completed) / Decimal(finalized) * Decimal("100")).quantize(
+                    Decimal("0.01")
+                )
+                if finalized
+                else None
+            )
+
+            performance.append(
+                DoctorPerformance(
+                    doctor_id=int(row["doctor_id"]),
+                    doctor_name=str(row["doctor_name"]),
+                    total_appointments=int(row["total_appointments"]),
+                    scheduled=int(row["scheduled"]),
+                    completed=completed,
+                    cancelled=int(row["cancelled"]),
+                    no_show=int(row["no_show"]),
+                    completion_rate=completion_rate,
+                )
+            )
+
+        return performance
 
     @staticmethod
     def _change_percentage(
