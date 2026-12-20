@@ -24,6 +24,8 @@ class RealtimeEvent(str, Enum):
     USERS_CREATED = "users.created"
     USERS_UPDATED = "users.updated"
     USERS_PERMISSIONS_UPDATED = "users.permissions_updated"
+    DOCTORS_UPDATED = "doctors.updated"
+    DOCTOR_TIME_OFFS_UPDATED = "doctor_time_offs.updated"
     VISITS_CREATED = "visits.created"
     VISITS_UPDATED = "visits.updated"
 
@@ -38,6 +40,8 @@ class RealtimeEntity(str, Enum):
     PRESCRIPTIONS = "prescriptions"
     SETTINGS = "settings"
     USERS = "users"
+    DOCTORS = "doctors"
+    DOCTOR_TIME_OFFS = "doctor_time_offs"
     VISITS = "visits"
 
 

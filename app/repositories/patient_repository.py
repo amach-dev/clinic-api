@@ -101,7 +101,8 @@ class PatientRepository:
         page: int,
         limit: int,
         search: str | None = None,
-    ) -> tuple[list[tuple[Patient, Decimal]], int]:
+        include_balance: bool = False,
+    ) -> tuple[list[tuple[Patient, Decimal | None]], int]:
 
         filters = []
 
@@ -130,6 +131,21 @@ class PatientRepository:
         )
 
         total_count = self.db.scalar(count_statement) or 0
+
+        # Do not query financial data unless the caller has billing.view.
+        if not include_balance:
+            statement = (
+                select(Patient)
+                .where(*filters)
+                .order_by(
+                    Patient.created_at.desc(),
+                    Patient.id.desc(),
+                )
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+            patients = self.db.scalars(statement).all()
+            return [(patient, None) for patient in patients], total_count
 
         # Aggregate unpaid billing amounts per patient
         unpaid_balance_subquery = (

@@ -51,7 +51,7 @@ class LabOrderInput(BaseModel):
 class BillingInput(BaseModel):
 
     amount: Decimal = Field(
-        gt=0,
+        ge=0,
         max_digits=12,
         decimal_places=2
     )

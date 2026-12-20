@@ -3,6 +3,7 @@ from datetime import date
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     status,
@@ -10,7 +11,8 @@ from fastapi import (
     Response,
 )
 
-from app.enums import PermissionKey
+from app.core.websocket_manager import websocket_manager
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.dependencies import (
     get_doctor_time_off_service,
     get_pagination,
@@ -42,6 +44,20 @@ all_time_offs_router = APIRouter(
     prefix="/doctors/time-offs",
     tags=["Doctor Time Off"],
 )
+
+
+def _publish_time_offs_updated(
+    background_tasks: BackgroundTasks,
+    time_off_id: int,
+) -> None:
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.DOCTOR_TIME_OFFS_UPDATED.value,
+            "entity": RealtimeEntity.DOCTOR_TIME_OFFS.value,
+            "entity_id": time_off_id,
+        },
+    )
 
 
 # ---------------------------------------------------------
@@ -124,6 +140,7 @@ def get_all_doctor_time_offs(
 def create_doctor_time_off(
     doctor_id: int,
     time_off_data: DoctorTimeOffCreate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorTimeOffService,
@@ -146,6 +163,7 @@ def create_doctor_time_off(
             detail="Doctor not found",
         )
 
+    _publish_time_offs_updated(background_tasks, time_off.id)
     return time_off
 
 
@@ -221,6 +239,7 @@ def update_doctor_time_off(
     doctor_id: int,
     time_off_id: int,
     time_off_data: DoctorTimeOffUpdate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorTimeOffService,
@@ -244,6 +263,7 @@ def update_doctor_time_off(
             detail="Doctor or time-off record not found",
         )
 
+    _publish_time_offs_updated(background_tasks, time_off.id)
     return time_off
 
 
@@ -265,6 +285,7 @@ def update_doctor_time_off(
 def delete_doctor_time_off(
     doctor_id: int,
     time_off_id: int,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorTimeOffService,
@@ -283,6 +304,7 @@ def delete_doctor_time_off(
             detail="Doctor or time-off record not found",
         )
 
+    _publish_time_offs_updated(background_tasks, time_off_id)
     return Response(
         status_code=status.HTTP_204_NO_CONTENT
     )

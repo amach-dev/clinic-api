@@ -78,12 +78,24 @@ def get_patients(
         PatientService,
         Depends(get_patient_service)
     ],
+    current_user: Annotated[User, Depends(get_current_user)],
+    permission_service: Annotated[
+        PermissionService,
+        Depends(get_permission_service),
+    ],
     search: str | None = Query(default=None, max_length=100),
 ):
+    can_view_billing = permission_service.has_permission(
+        user_id=current_user.id,
+        role_id=current_user.role_id,
+        permission_key=PermissionKey.BILLING_VIEW.value,
+    )
+
     return service.get_patients(
         page=pagination["page"],
         limit=pagination["limit"],
         search=search,
+        include_balance=can_view_billing,
     )
 
 
@@ -91,7 +103,7 @@ def get_patients(
     "/options",
     response_model=list[PatientOptionResponse],
     dependencies=[
-        Depends(get_current_user)
+        Depends(require_permission(PermissionKey.APPOINTMENTS_CREATE.value))
     ]
 )
 def get_patient_options(

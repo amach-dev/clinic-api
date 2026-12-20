@@ -3,13 +3,15 @@ from typing import Annotated
 
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
     Depends,
     HTTPException,
     status,
     Query,
 )
 
-from app.enums import PermissionKey
+from app.core.websocket_manager import websocket_manager
+from app.enums import PermissionKey, RealtimeEntity, RealtimeEvent
 from app.dependencies import (
     get_doctor_service,
     get_pagination,
@@ -44,6 +46,20 @@ router = APIRouter(
     prefix="/doctors",
     tags=["Doctors"]
 )
+
+
+def _publish_doctors_updated(
+    background_tasks: BackgroundTasks,
+    doctor_id: int,
+) -> None:
+    background_tasks.add_task(
+        websocket_manager.broadcast,
+        {
+            "type": RealtimeEvent.DOCTORS_UPDATED.value,
+            "entity": RealtimeEntity.DOCTORS.value,
+            "entity_id": doctor_id,
+        },
+    )
 
 
 # ---------------------------------------------------------
@@ -108,6 +124,7 @@ def handle_doctor_error(error: DoctorRuleError):
 )
 def create_doctor(
     doctor_data: DoctorCreate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorService,
@@ -116,7 +133,9 @@ def create_doctor(
 ):
 
     try:
-        return service.create_doctor(doctor_data)
+        doctor = service.create_doctor(doctor_data)
+        _publish_doctors_updated(background_tasks, doctor.id)
+        return doctor
 
     except DoctorRuleError as error:
         handle_doctor_error(error)
@@ -271,6 +290,7 @@ def get_doctor(
 def update_doctor(
     doctor_id: int,
     doctor_data: DoctorUpdate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorService,
@@ -293,6 +313,7 @@ def update_doctor(
             detail="Doctor not found",
         )
 
+    _publish_doctors_updated(background_tasks, doctor.id)
     return doctor
 
 
@@ -306,6 +327,7 @@ def update_doctor(
 def set_doctor_user(
     doctor_id: int,
     data: DoctorUserLinkUpdate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorService,
@@ -328,6 +350,7 @@ def set_doctor_user(
             detail="Doctor not found",
         )
 
+    _publish_doctors_updated(background_tasks, doctor.id)
     return doctor
 
 
@@ -345,6 +368,7 @@ def set_doctor_user(
 def update_doctor_status(
     doctor_id: int,
     data: DoctorStatusUpdate,
+    background_tasks: BackgroundTasks,
 
     service: Annotated[
         DoctorService,
@@ -367,4 +391,5 @@ def update_doctor_status(
             detail="Doctor not found",
         )
 
+    _publish_doctors_updated(background_tasks, doctor.id)
     return doctor

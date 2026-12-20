@@ -25,12 +25,14 @@ class PatientService:
         page: int,
         limit: int,
         search: str | None = None,
+        include_balance: bool = False,
     ) -> PatientListResponse:
 
         patients, total_count = self.repository.get_all(
             page=page,
             limit=limit,
             search=search,
+            include_balance=include_balance,
         )
 
         items = []

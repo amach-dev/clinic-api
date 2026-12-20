@@ -331,7 +331,8 @@ def get_pagination(
 
     return {
         "page": page,
-        "limit": limit
+        "limit": limit,
+        "skip": (page - 1) * limit,
     }
 
 

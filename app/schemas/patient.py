@@ -102,7 +102,7 @@ class PatientListItem(BaseModel):
     birth_date: date
     gender: Gender
     created_at: datetime
-    balance: Decimal
+    balance: Decimal | None = None
 
 
 class PatientListResponse(BaseModel):
