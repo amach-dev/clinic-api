@@ -48,7 +48,5 @@ SETTINGS = {
     "clinic_phone": "",
     "clinic_phone2": "",
     "clinic_slogan": "",
-    "doctor_name": "",
-    "doctor_specialty": "",
     "clinic_address": "",
 }
