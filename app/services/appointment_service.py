@@ -92,7 +92,7 @@ class AppointmentService:
 
     def _get_working_hours(self) -> tuple[time, time]:
 
-        settings = self.setting_repository.get_working_hours()
+        settings = self.setting_repository.get_working_hours_for_update()
 
         try:
             working_start = time.fromisoformat(

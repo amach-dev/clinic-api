@@ -18,6 +18,7 @@ from app.schemas.setting import (
 from app.services.setting_service import (
     DuplicateSettingKeyError,
     SettingNotFoundError,
+    InvalidSettingValueError,
     SettingService,
 )
 from app.dependencies import (
@@ -104,14 +105,20 @@ def update_settings(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc)
         ) from exc
+    except InvalidSettingValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc)
+        ) from exc
 
-    for setting in settings:
+    if settings:
         background_tasks.add_task(
             websocket_manager.broadcast,
             {
                 "type": RealtimeEvent.SETTINGS_UPDATED.value,
                 "entity": RealtimeEntity.SETTINGS.value,
-                "entity_id": setting.id,
+                "entity_id": settings[0].id,
+                "changed_keys": [setting.key for setting in settings],
             }
         )
 
@@ -134,10 +141,16 @@ def update_setting(
         Depends(get_setting_service)
     ]
 ):
-    setting = service.update_setting(
-        key,
-        setting_data.value
-    )
+    try:
+        setting = service.update_setting(
+            key,
+            setting_data.value
+        )
+    except InvalidSettingValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc)
+        ) from exc
 
     if setting is None:
         raise HTTPException(

@@ -1,3 +1,5 @@
+from datetime import time
+
 from sqlalchemy.orm import Session
 
 from app.repositories.setting_repository import SettingRepository
@@ -8,6 +10,10 @@ class DuplicateSettingKeyError(Exception):
 
 
 class SettingNotFoundError(Exception):
+    pass
+
+
+class InvalidSettingValueError(Exception):
     pass
 
 
@@ -45,8 +51,57 @@ class SettingService:
             )
 
         try:
+            values = dict(settings)
+
+            if "clinic_name" in values:
+                clinic_name = values["clinic_name"].strip()
+
+                if not clinic_name:
+                    raise InvalidSettingValueError(
+                        "Clinic name cannot be empty"
+                    )
+
+                values["clinic_name"] = clinic_name
+
+            working_hour_keys = {
+                "working_start",
+                "working_end",
+            }
+
+            if working_hour_keys.intersection(values):
+                current_hours = self.repository.get_working_hours_for_update()
+                effective_hours = {
+                    **current_hours,
+                    **{
+                        key: values[key]
+                        for key in working_hour_keys
+                        if key in values
+                    },
+                }
+
+                try:
+                    working_start = time.fromisoformat(
+                        effective_hours["working_start"].strip()
+                    )
+                    working_end = time.fromisoformat(
+                        effective_hours["working_end"].strip()
+                    )
+                except (KeyError, ValueError, AttributeError) as exc:
+                    raise InvalidSettingValueError(
+                        "Clinic working hours must contain valid opening and closing times"
+                    ) from exc
+
+                if (
+                    working_start.tzinfo is not None
+                    or working_end.tzinfo is not None
+                    or working_start >= working_end
+                ):
+                    raise InvalidSettingValueError(
+                        "Opening time must be earlier than closing time"
+                    )
+
             updated_settings, missing_keys = self.repository.update_many(
-                dict(settings)
+                values
             )
 
             if missing_keys:
