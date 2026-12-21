@@ -1,4 +1,4 @@
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta, timezone
 from sqlalchemy.exc import IntegrityError
 
 from app.repositories.appointment_repository import AppointmentRepository
@@ -22,6 +22,10 @@ from app.repositories.doctor_repository import DoctorRepository
 from app.repositories.doctor_time_off_repository import (
     DoctorTimeOffRepository
 )
+
+
+# Algeria uses a fixed UTC+01:00 offset; no external timezone database is required.
+CLINIC_TIME_ZONE = timezone(timedelta(hours=1), "Africa/Algiers")
 # Business rule exceptions
 
 class AppointmentRuleError(Exception):
@@ -127,7 +131,8 @@ class AppointmentService:
         working_end: time,
     ) -> None:
 
-        now = datetime.now()
+        # Use the clinic clock, independent of the host operating system timezone.
+        now = datetime.now(CLINIC_TIME_ZONE).replace(tzinfo=None)
 
         # Prevent appointments in the past
         if (

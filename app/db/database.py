@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from sqlalchemy import URL, create_engine
+from sqlalchemy import URL, create_engine, event
 from sqlalchemy.orm import sessionmaker, Session
 
 
@@ -26,6 +26,17 @@ engine = create_engine(
     database_url,
     pool_pre_ping=True
 )
+
+
+@event.listens_for(engine, "connect")
+def set_mysql_session_timezone(dbapi_connection, _connection_record):
+    """Align MySQL date/time functions with the clinic's UTC+01:00 clock."""
+    cursor = dbapi_connection.cursor()
+
+    try:
+        cursor.execute("SET time_zone = '+01:00'")
+    finally:
+        cursor.close()
 
 
 SessionLocal = sessionmaker(
