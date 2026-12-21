@@ -134,7 +134,6 @@ def handle_appointment_error(error: AppointmentRuleError):
 )
 def create_appointment(
     appointment_data: AppointmentCreate,
-    background_tasks: BackgroundTasks,
     service: Annotated[
         AppointmentService,
         Depends(get_appointment_service)
@@ -166,15 +165,6 @@ def create_appointment(
     realtime_service.publish_created(
         appointment_id=appointment.id,
         creator_user_id=current_user.id,
-    )
-
-    background_tasks.add_task(
-        websocket_manager.broadcast,
-        {
-            "type": RealtimeEvent.APPOINTMENTS_CREATED.value,
-            "entity": RealtimeEntity.APPOINTMENTS.value,
-            "entity_id": appointment.id,
-        }
     )
 
     return appointment
@@ -516,14 +506,6 @@ def complete_appointment(
             "type": RealtimeEvent.APPOINTMENTS_UPDATED.value,
             "entity": RealtimeEntity.APPOINTMENTS.value,
             "entity_id": appointment_id,
-        }
-    )
-    background_tasks.add_task(
-        websocket_manager.broadcast,
-        {
-            "type": RealtimeEvent.VISITS_CREATED.value,
-            "entity": RealtimeEntity.VISITS.value,
-            "entity_id": result["visit"].id,
         }
     )
     for prescription in result["prescriptions"]:

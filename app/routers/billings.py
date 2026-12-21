@@ -180,7 +180,6 @@ def update_billing(
 )
 def pay_billing(
     billing_id: int,
-    background_tasks: BackgroundTasks,
     service: Annotated[
         BillingService,
         Depends(get_billing_service)
@@ -212,15 +211,6 @@ def pay_billing(
     realtime_service.publish_paid(
         billing_id=billing.id,
         payer_user_id=current_user.id,
-    )
-
-    background_tasks.add_task(
-        websocket_manager.broadcast,
-        {
-            "type": RealtimeEvent.BILLINGS_PAY.value,
-            "entity": RealtimeEntity.BILLINGS.value,
-            "entity_id": billing.id,
-        }
     )
 
     return billing

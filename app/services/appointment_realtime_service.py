@@ -12,7 +12,8 @@ class AppointmentRealtimeService:
         appointment_id: int,
         creator_user_id: int,
     ) -> None:
-        self._publish_to_appointment_viewers(
+        self._publish_to_permission(
+            permission_key=PermissionKey.APPOINTMENTS_VIEW.value,
             event_type=RealtimeEvent.APPOINTMENTS_CREATED,
             entity=RealtimeEntity.APPOINTMENTS,
             entity_id=appointment_id,
@@ -24,15 +25,17 @@ class AppointmentRealtimeService:
         visit_id: int,
         creator_user_id: int,
     ) -> None:
-        self._publish_to_appointment_viewers(
+        self._publish_to_permission(
+            permission_key=PermissionKey.VISITS_VIEW.value,
             event_type=RealtimeEvent.VISITS_CREATED,
             entity=RealtimeEntity.VISITS,
             entity_id=visit_id,
             creator_user_id=creator_user_id,
         )
 
-    def _publish_to_appointment_viewers(
+    def _publish_to_permission(
         self,
+        permission_key: str,
         event_type: RealtimeEvent,
         entity: RealtimeEntity,
         entity_id: int,
@@ -40,7 +43,7 @@ class AppointmentRealtimeService:
     ) -> None:
         recipient_user_ids = (
             self.notification_repository.get_user_ids_with_permission(
-                permission_key=PermissionKey.APPOINTMENTS_VIEW.value,
+                permission_key=permission_key,
                 exclude_user_id=creator_user_id,
             )
         )
