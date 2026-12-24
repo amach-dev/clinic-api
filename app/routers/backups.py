@@ -6,6 +6,9 @@ from fastapi import (
     Depends,
     HTTPException,
     status,
+    File,
+    Form,
+    UploadFile,
 )
 
 from app.core.websocket_manager import websocket_manager
@@ -18,6 +21,7 @@ from app.schemas.backup import (
 )
 
 from app.services.backup_service import BackupService
+from app.services.backup_restore_service import BackupRestoreService
 from fastapi.responses import FileResponse, Response
 from app.dependencies import (
     get_backup_service,
@@ -177,3 +181,51 @@ def delete_backup(
     )
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+@router.post(
+    "/restore",
+    dependencies=[
+        Depends(require_permission(PermissionKey.SETTINGS_MANAGE.value))
+    ],
+)
+def restore_backup(
+    file: Annotated[UploadFile, File(...)],
+    confirm_restore: Annotated[bool, Form(...)],
+    service: Annotated[
+        BackupService,
+        Depends(get_backup_service),
+    ],
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+):
+    if not confirm_restore:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Restore confirmation is required.",
+        )
+
+    try:
+        return BackupRestoreService(service).restore_uploaded_backup(
+            source_file=file.file,
+            original_filename=file.filename or "",
+            actor_user_id=current_user.id,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        )
+    except RuntimeError as error:
+        if "already running" in str(error).lower():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another backup or restore operation is already running.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(error),
+        )
+    finally:
+        file.file.close()

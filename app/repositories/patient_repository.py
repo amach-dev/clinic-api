@@ -14,13 +14,10 @@ from app.models.appointment import Appointment
 from app.models.visit import Visit
 from app.models.billing import Billing
 from app.models.doctor import Doctor
+from app.core.clinic_time import clinic_now
 
 
 from app.schemas.patient import PatientCreate, PatientUpdate
-
-from datetime import datetime
-
-
 
 from app.enums import AppointmentStatus, BillingStatus
 class PatientRepository:
@@ -261,7 +258,7 @@ class PatientRepository:
         if patient is None:
             return None
 
-        now = datetime.now()
+        now = clinic_now()
 
         # Appointment aggregates and today's upcoming appointment are
         # only queried when the caller has appointments.view.

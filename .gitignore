@@ -35,3 +35,6 @@ Thumbs.db
 
 #Backups
 backups/
+
+#tests
+tests/__pycache__/

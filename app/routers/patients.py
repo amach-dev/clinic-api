@@ -20,7 +20,10 @@ from app.schemas.patient import (
     PatientOptionResponse,
     PatientProfileResponse,
 )
-from app.services.patient_service import PatientService
+from app.services.patient_service import (
+    PatientDeletionConflictError,
+    PatientService,
+)
 from app.services.permission_service import PermissionService
 from app.models.user import User
 from app.dependencies import (
@@ -237,7 +240,16 @@ def delete_patient(
     ]
 ):
 
-    deleted = service.delete_patient(patient_id)
+    try:
+        deleted = service.delete_patient(patient_id)
+    except PatientDeletionConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Cannot delete patient because related appointments "
+                "or medical records exist"
+            ),
+        ) from exc
 
     if not deleted:
         raise HTTPException(

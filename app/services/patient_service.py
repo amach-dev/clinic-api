@@ -1,3 +1,5 @@
+from sqlalchemy.exc import IntegrityError
+
 from app.repositories.patient_repository import PatientRepository
 
 from app.schemas.patient import (
@@ -7,6 +9,10 @@ from app.schemas.patient import (
     PatientListItem,
     PatientListResponse,
 )
+
+
+class PatientDeletionConflictError(Exception):
+    """Raised when related records prevent deleting a patient."""
 
 
 class PatientService:
@@ -67,7 +73,13 @@ class PatientService:
         )
 
     def delete_patient(self, patient_id: int):
-        return self.repository.delete(patient_id)
+        try:
+            return self.repository.delete(patient_id)
+        except IntegrityError as exc:
+            # Foreign-key restrictions preserve appointments and medical history.
+            raise PatientDeletionConflictError(
+                "Patient has related records and cannot be deleted"
+            ) from exc
 
     def get_patient_options(
         self,

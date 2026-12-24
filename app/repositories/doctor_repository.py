@@ -1,8 +1,9 @@
 from decimal import Decimal
-from datetime import date, datetime
+from datetime import date
 
 from sqlalchemy import select, func, or_, and_, exists
 from sqlalchemy.orm import Session
+from app.core.clinic_time import clinic_now
 
 from app.models.doctor import Doctor
 from app.models.doctor_time_off import DoctorTimeOff
@@ -33,7 +34,7 @@ class DoctorRepository:
 
     @staticmethod
     def _is_on_leave_expression(as_of_date: date | None = None):
-        target_date = as_of_date or datetime.now().date()
+        target_date = as_of_date if as_of_date is not None else clinic_now().date()
 
         return exists().where(
             DoctorTimeOff.doctor_id == Doctor.id,
@@ -67,7 +68,7 @@ class DoctorRepository:
         if doctor_data is None:
             return None
 
-        now = datetime.now()
+        now = clinic_now()
 
         appointments_count = self.db.scalar(
             select(func.count(Appointment.id)).where(
@@ -416,7 +417,7 @@ class DoctorRepository:
         doctor_id: int
     ) -> bool:
 
-        now = datetime.now()
+        now = clinic_now()
 
         statement = (
             select(Appointment.id)
