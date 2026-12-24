@@ -21,6 +21,7 @@ from app.routers import reports
 from app.routers import users, roles, permissions
 from app.routers import notifications
 from app.routers import backups
+from app.routers import health
 from app.routers import realtime
 from app.routers import doctors
 from app.routers import doctors_time_off
@@ -120,6 +121,7 @@ app.include_router(roles.router)
 app.include_router(permissions.router)
 app.include_router(notifications.router)
 app.include_router(backups.router)
+app.include_router(health.router)
 app.include_router(realtime.router)
 app.include_router(doctors.router)
 app.include_router(doctors_time_off.router)
@@ -130,7 +132,3 @@ app.include_router(doctors_time_off.all_time_offs_router)
 def root():
     return {"message": "Welcome to Clinic API"}
 
-
-@app.get("/health")
-def health_check():
-    return {"status": "healthy"}
