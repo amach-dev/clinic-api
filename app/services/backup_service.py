@@ -1,159 +1,68 @@
 import logging
 import os
-import shutil
-import subprocess
+import re
 import tempfile
 import threading
-import re
-
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from app.db.database import BASE_DIR, database_url
+from app.db.database import BASE_DIR
+from app.services.backup_archive import (
+    BackupArchiveError,
+    get_backup_tables,
+    validate_database_schema,
+    write_backup_archive,
+)
 from app.services.notification_service import NotificationService
 
 
 logger = logging.getLogger(__name__)
 
-_backup_lock = threading.Lock()
+# Reentrant because restore holds the same lock while creating its safety backup.
+_backup_lock = threading.RLock()
 
 
 class BackupService:
-
-    def __init__(
-        self,
-        db: Session,
-        notification_service: NotificationService,
-    ):
+    def __init__(self, db: Session, notification_service: NotificationService):
         self.db = db
+        self.engine = db.get_bind()
         self.notification_service = notification_service
 
-        backup_dir = Path(
-            os.getenv("BACKUP_DIR", "backups")
-        )
-
+        backup_dir = Path(os.getenv("BACKUP_DIR", "backups"))
         if not backup_dir.is_absolute():
             backup_dir = BASE_DIR / backup_dir
-
         self.backup_dir = backup_dir.resolve()
 
-        self.retention_count = max(
+        self.retention_count = max(1, int(os.getenv("BACKUP_RETENTION_COUNT", "14")))
+        self.timeout = int(os.getenv("BACKUP_TIMEOUT_SECONDS", "3600"))
+        self.max_uncompressed_bytes = max(
             1,
-            int(os.getenv("BACKUP_RETENTION_COUNT", "14")),
+            int(os.getenv("BACKUP_MAX_UNCOMPRESSED_BYTES", str(4 * 1024**3))),
+        )
+        self.max_archive_bytes = max(
+            1,
+            int(os.getenv("BACKUP_RESTORE_MAX_BYTES", str(2 * 1024**3))),
         )
 
-        self.timeout = int(
-            os.getenv("BACKUP_TIMEOUT_SECONDS", "3600")
-        )
-
-    # Resolve mysqldump executable
-    def _get_mysqldump_path(self) -> str:
-
-        configured_path = os.getenv("MYSQLDUMP_PATH")
-
-        if configured_path:
-            path = Path(configured_path)
-
-            if not path.is_file():
-                raise FileNotFoundError(
-                    f"mysqldump executable not found: {path}"
-                )
-
-            return str(path)
-
-        executable = shutil.which("mysqldump")
-
-        if executable is None:
-            raise FileNotFoundError(
-                "mysqldump executable was not found"
-            )
-
-        return executable
-
-    # Escape values for MySQL option files
-    @staticmethod
-    def _quote_option(value: str) -> str:
-
-        value = str(value)
-
-        value = (
-            value.replace("\\", "\\\\")
-            .replace('"', '\\"')
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-        )
-
-        return f'"{value}"'
-
-    # Create temporary MySQL credentials file
-    def _create_credentials_file(self) -> Path:
-
-        if not database_url.username:
-            raise ValueError("Database username is missing")
-
-        if not database_url.database:
-            raise ValueError("Database name is missing")
-
-        values = {
-            "user": database_url.username,
-            "password": database_url.password or "",
-            "host": database_url.host or "127.0.0.1",
-            "port": database_url.port or 3306,
-            "default-character-set": "utf8mb4",
-            "protocol": "tcp",
-        }
-
-        fd, filename = tempfile.mkstemp(
-            prefix="clinic_mysql_backup_",
-            suffix=".cnf",
-        )
-
-        credentials_path = Path(filename)
-
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as file:
-                file.write("[client]\n")
-
-                for key, value in values.items():
-                    file.write(
-                        f"{key}={self._quote_option(value)}\n"
-                    )
-
-            return credentials_path
-
-        except Exception:
-            credentials_path.unlink(missing_ok=True)
-            raise
-
-    # Remove old backups
-    def _cleanup_old_backups(
-        self,
-        current_backup: Path,
-    ) -> None:
-
+    def _cleanup_old_backups(self, current_backup: Path) -> None:
+        # Legacy .sql files are deliberately excluded: keep them available for
+        # download/manual handling rather than pruning an older safety dump.
         files = sorted(
-            self.backup_dir.glob("clinic_backup_*.sql"),
+            self.backup_dir.glob("clinic_backup_*.clinicbackup"),
             key=lambda path: path.stat().st_mtime_ns,
             reverse=True,
         )
-
         for old_backup in files[self.retention_count:]:
-
             if old_backup == current_backup:
                 continue
-
             try:
                 old_backup.unlink()
-
             except OSError:
-                logger.exception(
-                    "Unable to remove old backup: %s",
-                    old_backup.name,
-                )
+                logger.exception("Unable to remove old backup: %s", old_backup.name)
 
-    # Save a system notification
     def _notify(
         self,
         event_key: str,
@@ -161,120 +70,74 @@ class BackupService:
         actor_user_id: int | None,
         data: dict,
     ) -> None:
-
         try:
             self.notification_service.notify_system(
                 event_key=event_key,
                 severity=severity,
                 actor_user_id=actor_user_id,
-                data={
-                    **data,
-                    "actor_user_id": actor_user_id,
-                },
+                data={**data, "actor_user_id": actor_user_id},
             )
-
             self.db.commit()
-
         except Exception:
             self.db.rollback()
+            logger.exception("Unable to save backup system notification")
 
-            logger.exception(
-                "Unable to save backup system notification"
-            )
-
-    # Create a database backup
     def create_backup(
         self,
         actor_user_id: int | None = None,
         backup_type: str = "manual",
         notify_success: bool | None = None,
+        notify_failure: bool = True,
     ) -> dict:
-
         if not _backup_lock.acquire(blocking=False):
-            raise RuntimeError(
-                "Another backup operation is already running"
-            )
+            raise RuntimeError("Another backup operation is already running")
 
-        backup_path = None
-
+        backup_path: Path | None = None
+        temporary_path: Path | None = None
         try:
-            self.backup_dir.mkdir(
-                parents=True,
-                exist_ok=True,
+            self.backup_dir.mkdir(parents=True, exist_ok=True)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            file_name = f"clinic_backup_{timestamp}.clinicbackup"
+            backup_path = self.backup_dir / file_name
+
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix="clinic_backup_",
+                suffix=".clinicbackup.tmp",
+                dir=self.backup_dir,
             )
+            os.close(descriptor)
+            temporary_path = Path(temporary_name)
 
-            mysqldump_path = self._get_mysqldump_path()
-
-            timestamp = datetime.now().strftime(
-                "%Y%m%d_%H%M%S_%f"
-            )
-
-            backup_path = self.backup_dir / (
-                f"clinic_backup_{timestamp}.sql"
-            )
-
-            credentials_path = self._create_credentials_file()
-
-            try:
-                command = [
-                    mysqldump_path,
-
-                    # Must be the first MySQL option
-                    f"--defaults-file={credentials_path}",
-
-                    "--single-transaction",
-                    "--quick",
-                    "--routines",
-                    "--triggers",
-                    "--events",
-                    "--hex-blob",
-                    "--no-tablespaces",
-                    "--set-gtid-purged=OFF",
-                    "--default-character-set=utf8mb4",
-                    database_url.database,
-                ]
-
-                with backup_path.open("wb") as output:
-
-                    result = subprocess.run(
-                        command,
-                        stdin=subprocess.DEVNULL,
-                        stdout=output,
-                        stderr=subprocess.PIPE,
-                        text=True,
-                        encoding="utf-8",
-                        errors="replace",
-                        timeout=self.timeout,
-                        check=False,
+            tables = get_backup_tables()
+            with self.engine.connect() as connection:
+                if connection.dialect.name == "mysql":
+                    connection = connection.execution_options(
+                        isolation_level="REPEATABLE READ"
                     )
+                with connection.begin():
+                    validate_database_schema(connection, tables)
+                    write_backup_archive(connection, temporary_path, tables)
 
-                    output.flush()
-                    os.fsync(output.fileno())
-
-            finally:
-                credentials_path.unlink(missing_ok=True)
-
-            if result.returncode != 0:
+            if not temporary_path.is_file() or temporary_path.stat().st_size == 0:
+                raise RuntimeError("Backup archive is missing or empty")
+            if temporary_path.stat().st_size > self.max_archive_bytes:
                 raise RuntimeError(
-                    result.stderr.strip()[:1000]
-                    or "mysqldump failed"
+                    "Backup archive exceeds BACKUP_RESTORE_MAX_BYTES; increase the limit before creating backups."
                 )
-
-            if (
-                not backup_path.is_file()
-                or backup_path.stat().st_size == 0
-            ):
+            with zipfile.ZipFile(temporary_path, mode="r") as archive:
+                uncompressed_size = sum(info.file_size for info in archive.infolist())
+            if uncompressed_size > self.max_uncompressed_bytes:
                 raise RuntimeError(
-                    "Backup file is missing or empty"
+                    "Backup contents exceed BACKUP_MAX_UNCOMPRESSED_BYTES; increase the limit before creating backups."
                 )
+            os.replace(temporary_path, backup_path)
+            temporary_path = None
 
-            file_size = self._validate_backup_file(backup_path)
-
+            file_size = backup_path.stat().st_size
             self._cleanup_old_backups(backup_path)
 
             if notify_success is None:
                 notify_success = backup_type == "manual"
-
             if notify_success:
                 self._notify(
                     event_key="system.backup_completed",
@@ -293,128 +156,70 @@ class BackupService:
                 "backup_type": backup_type,
                 "created_at": datetime.now().isoformat(),
             }
-
         except Exception as error:
-
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
             if backup_path is not None:
                 backup_path.unlink(missing_ok=True)
-
             logger.exception("Database backup failed")
-
-            self._notify(
-                event_key="system.backup_failed",
-                severity="error",
-                actor_user_id=actor_user_id,
-                data={
-                    "backup_type": backup_type,
-                    "error": str(error)[:500],
-                },
-            )
-
+            if notify_failure:
+                self._notify(
+                    event_key="system.backup_failed",
+                    severity="error",
+                    actor_user_id=actor_user_id,
+                    data={"backup_type": backup_type, "error": str(error)[:500]},
+                )
+            if isinstance(error, BackupArchiveError):
+                raise RuntimeError(str(error)) from error
             raise
-
         finally:
             _backup_lock.release()
-            
-            
-    
-    
-    def get_backups(self) -> list[dict]:
 
+    def get_backups(self) -> list[dict]:
         if not self.backup_dir.exists():
             return []
 
         backups = []
-
-        for path in self.backup_dir.glob("clinic_backup_*.sql"):
-
+        paths = [
+            *self.backup_dir.glob("clinic_backup_*.clinicbackup"),
+            *self.backup_dir.glob("clinic_backup_*.sql"),
+        ]
+        for path in paths:
             if not path.is_file():
                 continue
-
             stat = path.stat()
-
-            backups.append({
-                "file_name": path.name,
-                "file_size_bytes": stat.st_size,
-                "created_at": datetime.fromtimestamp(
-                    stat.st_mtime
-                ),
-            })
-
-        backups.sort(
-            key=lambda item: item["created_at"],
-            reverse=True,
-        )
-
-        return backups
-    
-    
-    @staticmethod
-    def _validate_backup_file(backup_path: Path) -> int:
-        if not backup_path.is_file():
-            raise RuntimeError("Backup file was not created.")
-
-        file_size = backup_path.stat().st_size
-
-        if file_size == 0:
-            raise RuntimeError("Backup file is empty.")
-
-        with backup_path.open("rb") as file:
-            header = file.read(8192)
-
-            file.seek(max(0, file_size - 8192))
-            footer = file.read()
-
-        if b"-- MySQL dump" not in header:
-            raise RuntimeError("Invalid MySQL dump header.")
-
-        if b"-- Dump completed on " not in footer:
-            raise RuntimeError(
-                "Backup file appears incomplete: completion marker is missing."
+            backups.append(
+                {
+                    "file_name": path.name,
+                    "file_size_bytes": stat.st_size,
+                    "created_at": datetime.fromtimestamp(stat.st_mtime),
+                }
             )
+        backups.sort(key=lambda item: item["created_at"], reverse=True)
+        return backups
 
-        return file_size
-    
-    
-    
     def get_backup_path(self, file_name: str) -> Path | None:
         if not re.fullmatch(
-            r"clinic_backup_\d{8}_\d{6}_\d{6}\.sql",
+            r"clinic_backup_\d{8}_\d{6}_\d{6}\.(?:clinicbackup|sql)",
             file_name,
         ):
-        
             return None
 
         backup_dir = self.backup_dir.resolve()
         backup_path = (backup_dir / file_name).resolve()
-
-        if backup_path.parent != backup_dir:
-        
+        if backup_path.parent != backup_dir or not backup_path.is_file():
             return None
-
-        if not backup_path.is_file():
-        
-            return None
-
         return backup_path
 
     def delete_backup(self, file_name: str) -> bool:
         backup_path = self.get_backup_path(file_name)
-
         if backup_path is None:
             return False
-
         try:
             backup_path.unlink()
             return True
         except FileNotFoundError:
             return False
         except OSError:
-            logger.exception(
-                "Unable to delete backup: %s",
-                backup_path.name,
-            )
+            logger.exception("Unable to delete backup: %s", backup_path.name)
             raise
-    
-    
-    

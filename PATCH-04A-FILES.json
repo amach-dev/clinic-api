@@ -1,0 +1,56 @@
+{
+  "target_backend_commit": "37ca54a25c06950b8e79eb1eae03f40856f5d5c6",
+  "target_frontend_commit_reviewed": "5cc80e02ce4532ae8591b7a6aa3cc2a38457e935",
+  "files": [
+    {
+      "path": "README-PATCH-04A.md",
+      "size": 4392,
+      "sha256": "444d56332b23e34af31ae5c701c607fc0dbe0d1fb1582ef2616d9d9b04a22dfc"
+    },
+    {
+      "path": "app/core/restore_request_gate.py",
+      "size": 2603,
+      "sha256": "85deb081048b54f1fcbca1a01d64a1f9080dfaab255eb4f98bb61f03783af445"
+    },
+    {
+      "path": "app/main.py",
+      "size": 3381,
+      "sha256": "14b94456bc9a72e4e077ad4306098943a91c45ed28cf0f3e9bb50c5b45985c45"
+    },
+    {
+      "path": "app/routers/backups.py",
+      "size": 6031,
+      "sha256": "8455134b1f595ea3b626a8125970ca98443dd83d302526d5ef7fa820785c710c"
+    },
+    {
+      "path": "app/routers/realtime.py",
+      "size": 2976,
+      "sha256": "e78a5b6e1561eb91b90ee067d812ce36dabd0cfb10ea54948263054f85794921"
+    },
+    {
+      "path": "app/services/backup_archive.py",
+      "size": 20559,
+      "sha256": "ee5318454cf54400561e1b7fb100b1e326a602429259e3f971862d5a49cc6d98"
+    },
+    {
+      "path": "app/services/backup_restore_service.py",
+      "size": 7133,
+      "sha256": "b13976f1d38c0d1655dda1d66d5ef0ef702cd651903cf4bcbb17a646d66aa601"
+    },
+    {
+      "path": "app/services/backup_service.py",
+      "size": 8265,
+      "sha256": "69b877ed6dca3a2679ec68bcafb25cebc547f4eb9032837b3f47d0db71a852da"
+    },
+    {
+      "path": "tests/test_backup_restore.py",
+      "size": 4919,
+      "sha256": "a5dc79b1ebed76c26f7608204348b7341fec251767bd6f5a5fcee54fa4f43bdf"
+    },
+    {
+      "path": "tests/test_restore_request_gate.py",
+      "size": 3438,
+      "sha256": "e24b313d02a418029f7d5a10e7115c176e443a9af2dcd99ec6b223b3187e7a79"
+    }
+  ]
+}

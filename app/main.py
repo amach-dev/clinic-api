@@ -27,6 +27,10 @@ from app.routers import doctors_time_off
 
 from app.core.seed import seed_initial_data
 from app.core.discovery_server import start_discovery_server
+from app.core.restore_request_gate import (
+    RestoreRequestMiddleware,
+    restore_request_gate,
+)
 
 from app.models import (
     Patient,
@@ -43,7 +47,9 @@ from app.models import (
     role_permissions,
     SystemMetadata,
     AuthSession,
-    Notification
+    Notification,
+    Doctor,
+    DoctorTimeOff,
 )
 
 
@@ -59,26 +65,18 @@ CORS_ORIGINS = [
 if not CORS_ORIGINS:
     raise RuntimeError("CORS_ORIGINS is not configured")
 
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-    # Start LAN discovery server
     discovery_transport = await start_discovery_server()
-
     try:
-        # Create database tables
         Base.metadata.create_all(bind=engine)
-
-        # Seed initial roles and permissions
         db = SessionLocal()
-
         try:
             seed_initial_data(db)
         finally:
             db.close()
-
         yield
-
     finally:
         discovery_transport.close()
 
@@ -87,7 +85,15 @@ app = FastAPI(
     title="Clinic API",
     description="API for Clinic Management System",
     version="1.0.0",
-    lifespan=lifespan
+    lifespan=lifespan,
+)
+
+
+# Add the gate first so CORS remains the outer middleware and can attach
+# headers to temporary 503 responses.
+app.add_middleware(
+    RestoreRequestMiddleware,
+    gate=restore_request_gate,
 )
 
 app.add_middleware(
@@ -118,15 +124,13 @@ app.include_router(realtime.router)
 app.include_router(doctors.router)
 app.include_router(doctors_time_off.router)
 app.include_router(doctors_time_off.all_time_offs_router)
+
+
 @app.get("/")
 def root():
-    return {
-        "message": "Welcome to Clinic API"
-    }
+    return {"message": "Welcome to Clinic API"}
 
 
 @app.get("/health")
 def health_check():
-    return {
-        "status": "healthy"
-    }
+    return {"status": "healthy"}
